@@ -49,12 +49,14 @@ jobs:
         run: cargo build --release --locked
 
       - name: Generate previews and UI stills (smoke test)
-        timeout-minutes: 5
+        timeout-minutes: 8
         shell: pwsh
         run: |
           $env:AW_HEADLESS = "1"
           New-Item -ItemType Directory -Force docs | Out-Null
-          $log = New-Object System.Collections.Generic.List[string]
+          $logPath = "smoke-log.txt"
+          Set-Content -Path $logPath -Value "smoke log"
+          $exe = (Resolve-Path ".\target\release\ascii-wallpapers.exe").Path
           $failed = $false
           $jobs = @(
             @('--contact-sheet', 'docs\contact-sheet.png')
@@ -67,20 +69,47 @@ jobs:
           }
           foreach ($j in $jobs) {
             $line = ($j | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
-            $out = & cmd /c ".\target\release\ascii-wallpapers.exe $line 2>&1"
-            $code = $LASTEXITCODE
-            $log.Add("> $line => exit $code")
-            foreach ($o in $out) { $log.Add([string]$o) }
-            if ($code -ne 0) { $failed = $true }
+            Add-Content -Path $logPath -Value "START> $line"
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $exe
+            $psi.Arguments = $line
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.RedirectStandardInput = $true
+            $psi.CreateNoWindow = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $so = $p.StandardOutput.ReadToEndAsync()
+            $se = $p.StandardError.ReadToEndAsync()
+            if (-not $p.WaitForExit(30000)) {
+              Add-Content -Path $logPath -Value "TIMEOUT 30s> $line"
+              $failed = $true
+              try { $p.Kill() } catch {}
+            } else {
+              $code = $p.ExitCode
+              Add-Content -Path $logPath -Value "EXIT $code> $line"
+              foreach ($o in @($so.Result -split "`r?`n")) { if ($o) { Add-Content -Path $logPath -Value $o } }
+              foreach ($o in @($se.Result -split "`r?`n")) { if ($o) { Add-Content -Path $logPath -Value $o } }
+              if ($code -ne 0) { $failed = $true }
+            }
           }
-          if ($failed) {
-            Set-Content -Path smoke-fail.txt -Value ($log -join "`n")
+          if ($failed) { throw "smoke test failed, see smoke-log.txt" }
+
+      - name: Record smoke diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path smoke-log.txt) {
+            Get-Content smoke-log.txt
+            if (Test-Path smoke-fail.txt) { Remove-Item smoke-fail.txt }
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add smoke-fail.txt
-            git commit -m "Record smoke test failure [skip ci]"
-            git push
-            throw "smoke test failed, see smoke-fail.txt"
+            git add smoke-log.txt
+            git diff --cached --quiet
+            if ($LASTEXITCODE -ne 0) {
+              git commit -m "Record smoke diagnostics [skip ci]"
+              git push
+            }
           }
 
       - name: Package
