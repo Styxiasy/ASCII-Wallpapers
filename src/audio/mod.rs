@@ -35,6 +35,15 @@ pub fn track_for_mood(calm: bool, scene_idx: usize) -> usize {
     }
 }
 
+/// True when the process must not touch any audio device (headless previews,
+/// CI smoke tests, servers). Set `AW_HEADLESS=1` to enable.
+fn headless() -> bool {
+    matches!(
+        std::env::var("AW_HEADLESS").as_deref(),
+        Ok("1") | Ok("true") | Ok("yes")
+    )
+}
+
 /// Keeps the audio device alive. Dropping it stops playback.
 pub struct AudioHandle {
     #[cfg(any(windows, target_os = "macos"))]
@@ -42,8 +51,11 @@ pub struct AudioHandle {
 }
 
 /// Start audio output. Returns None when no output device is available (the
-/// app keeps working silently).
+/// app keeps working silently) or when running headless.
 pub fn start(control: Arc<Control>) -> Option<AudioHandle> {
+    if headless() {
+        return None;
+    }
     #[cfg(any(windows, target_os = "macos"))]
     {
         out::start(control).map(|inner| AudioHandle { _inner: inner })
