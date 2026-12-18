@@ -584,6 +584,65 @@ impl App {
                 y += 2;
             }
         }
+        // Rounded preview corners and a soft cross-fade veil when the scene
+        // (or custom image mode) changes.
+        {
+            let key = self.set.scene as i32 + if self.set.custom_mode { 1000 } else { 0 };
+            let veil = crate::ui::scene_veil(key, self.set.custom_mode);
+            let rad = 10i32;
+            let mask = crate::ui::C_PANEL;
+            let mr = ((mask >> 16) & 0xff) as f32;
+            let mg = ((mask >> 8) & 0xff) as f32;
+            let mb = (mask & 0xff) as f32;
+            let pw_i = pw as i32;
+            let ph_i = ph as i32;
+            for yy in 0..ph_i {
+                let dy = oy as i32 + yy;
+                if dy < 0 || dy >= self.h as i32 {
+                    continue;
+                }
+                let yc = if yy < rad {
+                    rad - yy
+                } else if yy >= ph_i - rad {
+                    yy - (ph_i - rad) + 1
+                } else {
+                    0
+                };
+                for xx in 0..pw_i {
+                    let dx = ox as i32 + xx;
+                    if dx < 0 || dx >= self.w as i32 {
+                        continue;
+                    }
+                    let xc = if xx < rad {
+                        rad - xx
+                    } else if xx >= pw_i - rad {
+                        xx - (pw_i - rad) + 1
+                    } else {
+                        0
+                    };
+                    let mut a = veil;
+                    if xc > 0 && yc > 0 {
+                        let d = ((xc * xc + yc * yc) as f32).sqrt();
+                        if d > rad as f32 {
+                            a = 1.0;
+                        } else if d > rad as f32 - 1.6 {
+                            a = a.max((d - (rad as f32 - 1.6)) / 1.6);
+                        }
+                    }
+                    if a > 0.001 {
+                        let idx = dy as usize * self.w + dx as usize;
+                        let dst = self.fb[idx];
+                        let r = ((dst >> 16) & 0xff) as f32;
+                        let g = ((dst >> 8) & 0xff) as f32;
+                        let b = (dst & 0xff) as f32;
+                        let r = (r + (mr - r) * a) as u32;
+                        let g = (g + (mg - g) * a) as u32;
+                        let b = (b + (mb - b) * a) as u32;
+                        self.fb[idx] = (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
         let ms = t0.elapsed().as_secs_f32() * 1000.0;
         self.frame_ms = if self.frame_ms == 0.0 {
             ms
