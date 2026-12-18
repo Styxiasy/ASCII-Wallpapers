@@ -1,0 +1,50 @@
+smoke log
+START> --contact-sheet
+TIMEOUT 30s> --contact-sheet
+START> docs\contact-sheet.png
+TIMEOUT 30s> docs\contact-sheet.png
+START> --render 0 docs\scene-0.png 1280 720 6.0
+EXIT 0> --render 0 docs\scene-0.png 1280 720 6.0
+rendered scene 0 (Aurora Veil) at 1280x720 -> docs\scene-0.png
+START> --render 7 docs\scene-7.png 1280 720 6.0
+EXIT 0> --render 7 docs\scene-7.png 1280 720 6.0
+rendered scene 7 (Nebula Bloom) at 1280x720 -> docs\scene-7.png
+START> --render 10 docs\scene-10.png 1280 720 6.0
+EXIT 0> --render 10 docs\scene-10.png 1280 720 6.0
+rendered scene 10 (Golden Dunes) at 1280x720 -> docs\scene-10.png
+START> --render 19 docs\scene-19.png 1280 720 6.0
+EXIT 0> --render 19 docs\scene-19.png 1280 720 6.0
+rendered scene 19 (Butterfly Garden) at 1280x720 -> docs\scene-19.png
+START> --render 25 docs\scene-25.png 1280 720 6.0
+EXIT 0> --render 25 docs\scene-25.png 1280 720 6.0
+rendered scene 25 (Midnight City) at 1280x720 -> docs\scene-25.png
+START> --render 26 docs\scene-26.png 1280 720 6.0
+EXIT 0> --render 26 docs\scene-26.png 1280 720 6.0
+rendered scene 26 (Campfire Glow) at 1280x720 -> docs\scene-26.png
+START> --render 35 docs\scene-35.png 1280 720 6.0
+EXIT 0> --render 35 docs\scene-35.png 1280 720 6.0
+rendered scene 35 (Fireworks Finale) at 1280x720 -> docs\scene-35.png
+START> --render 40 docs\scene-40.png 1280 720 6.0
+EXIT 0> --render 40 docs\scene-40.png 1280 720 6.0
+rendered scene 40 (Equalizer Wall) at 1280x720 -> docs\scene-40.png
+START> --render 48 docs\scene-48.png 1280 720 6.0
+EXIT 0> --render 48 docs\scene-48.png 1280 720 6.0
+rendered scene 48 (Jump Gate) at 1280x720 -> docs\scene-48.png
+START> --render 56 docs\scene-56.png 1280 720 6.0
+EXIT 0> --render 56 docs\scene-56.png 1280 720 6.0
+rendered scene 56 (Black Hole) at 1280x720 -> docs\scene-56.png
+START> --ui 0 docs\ui-0.png
+EXIT 0> --ui 0 docs\ui-0.png
+ui tab 0 rendered at 1280x820 -> docs\ui-0.png
+START> --ui 1 docs\ui-1.png
+EXIT 0> --ui 1 docs\ui-1.png
+ui tab 1 rendered at 1280x820 -> docs\ui-1.png
+START> --ui 2 docs\ui-2.png
+EXIT 0> --ui 2 docs\ui-2.png
+ui tab 2 rendered at 1280x820 -> docs\ui-2.png
+START> --ui 3 docs\ui-3.png
+EXIT 0> --ui 3 docs\ui-3.png
+ui tab 3 rendered at 1280x820 -> docs\ui-3.png
+START> --ui 4 docs\ui-4.png
+EXIT 0> --ui 4 docs\ui-4.png
+ui tab 4 rendered at 1280x820 -> docs\ui-4.png
