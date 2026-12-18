@@ -94,7 +94,7 @@ pub fn pulse_rings(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         v += k;
         col = mix3(col, c, (k * 1.3).min(1.0));
     }
-    let core = glow(r, 0.08) * (0.55 + 0.45 * (t * 6.2832).sin());
+    let core = glow(r, 0.08) * (0.55 + 0.45 * (t * std::f32::consts::TAU).sin());
     v = (v + core * 0.9).min(1.0);
     col = mix3(col, [1.0, 0.6, 0.95], core.min(1.0));
     (v, col)
