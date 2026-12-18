@@ -201,8 +201,8 @@ impl App {
 
         // image list
         let list = (x, y, w, 128);
-        ui.rect(list.0, list.1, list.2, list.3, 0x0009_0C16);
-        ui.border(list.0, list.1, list.2, list.3, C_BORDER);
+        ui.round_rect(list.0, list.1, list.2, list.3, 10, 0x0009_0D16);
+        ui.border_round(list.0, list.1, list.2, list.3, 10, C_BORDER, 0.8);
         let row_h = 22i32;
         let view_h = list.3 - 6;
         let count = self.images.len() as i32;
@@ -228,9 +228,14 @@ impl App {
             let path = &self.images[i as usize];
             let active = self.custom_name == std::path::Path::new(path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
             let hov = ui.hover(row.0, row.1, row.2, row.3);
-            ui.rect(row.0, row.1, row.2, row.3, if active { 0x001C_3A57 } else if hov { C_BTN_HOVER } else { 0x0009_0C16 });
+            if active {
+                ui.round_grad_v(row.0, row.1, row.2, row.3, 7, 0x001E_4A6B, 0x0014_304E);
+                ui.border_round(row.0, row.1, row.2, row.3, 7, C_ACCENT, 0.55);
+            } else if hov {
+                ui.round_rect(row.0, row.1, row.2, row.3, 7, C_BTN_HOVER);
+            }
             let name = std::path::Path::new(path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
-            ui.text_clip(row.0 + 6, row.1 + 3, row.0 + row.2 - 4, &name, if active || hov { C_TEXT } else { C_DIM });
+            ui.text_clip(row.0 + 8, row.1 + 3, row.0 + row.2 - 4, &name, if active { C_TEXT } else if hov { C_TEXT } else { C_DIM });
             if hov && ui.clicked {
                 picked = Some(path.clone());
             }
