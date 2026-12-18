@@ -34,28 +34,6 @@ jobs:
       - name: Cache Rust build
         uses: swatinem/rust-cache@v2
 
-      - name: Restore seed (first run only)
-        if: hashFiles('seed/part-*.txt') != ''
-        shell: pwsh
-        run: |
-          $b64 = ""
-          Get-ChildItem seed\part-*.txt | Sort-Object Name | ForEach-Object {
-            $b64 += (Get-Content $_.FullName -Raw)
-          }
-          $b64 = $b64 -replace "\s", ""
-          $bytes = [Convert]::FromBase64String($b64)
-          $tgz = Join-Path $env:RUNNER_TEMP "seed.tar.gz"
-          [IO.File]::WriteAllBytes($tgz, $bytes)
-          tar -xzf $tgz -C .
-          if ($LASTEXITCODE -ne 0) { throw "seed extraction failed" }
-          Remove-Item -Recurse -Force seed
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Import ASCII Wallpapers source [skip ci]"
-          git push
-          if ($LASTEXITCODE -ne 0) { throw "seed commit failed" }
-
       - name: Ensure Cargo.lock exists
         shell: pwsh
         run: |
@@ -74,15 +52,33 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force docs | Out-Null
-          .\target\release\ascii-wallpapers.exe --contact-sheet docs\contact-sheet.png
-          if ($LASTEXITCODE -ne 0) { throw "contact sheet failed" }
+          $log = New-Object System.Collections.Generic.List[string]
+          $failed = $false
+          $jobs = @(
+            @('--contact-sheet', 'docs\contact-sheet.png')
+          )
           foreach ($s in 0,7,10,19,25,26,35,40,48,56) {
-            .\target\release\ascii-wallpapers.exe --render $s "docs\scene-$s.png" 1280 720 6.0
-            if ($LASTEXITCODE -ne 0) { throw "scene render failed: $s" }
+            $jobs += ,@('--render', "$s", "docs\scene-$s.png", '1280', '720', '6.0')
           }
           foreach ($t in 0,1,2,3,4) {
-            .\target\release\ascii-wallpapers.exe --ui $t "docs\ui-$t.png"
-            if ($LASTEXITCODE -ne 0) { throw "ui render failed: $t" }
+            $jobs += ,@('--ui', "$t", "docs\ui-$t.png")
+          }
+          foreach ($j in $jobs) {
+            $line = ($j | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+            $out = & cmd /c ".\target\release\ascii-wallpapers.exe $line 2>&1"
+            $code = $LASTEXITCODE
+            $log.Add("> $line => exit $code")
+            foreach ($o in $out) { $log.Add([string]$o) }
+            if ($code -ne 0) { $failed = $true }
+          }
+          if ($failed) {
+            Set-Content -Path smoke-fail.txt -Value ($log -join "`n")
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add smoke-fail.txt
+            git commit -m "Record smoke test failure [skip ci]"
+            git push
+            throw "smoke test failed, see smoke-fail.txt"
           }
 
       - name: Package
