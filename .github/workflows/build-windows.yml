@@ -58,9 +58,8 @@ jobs:
           Set-Content -Path $logPath -Value "smoke log"
           $exe = (Resolve-Path ".\target\release\ascii-wallpapers.exe").Path
           $failed = $false
-          $jobs = @(
-            @('--contact-sheet', 'docs\contact-sheet.png')
-          )
+          $jobs = @()
+          $jobs += ,@('--contact-sheet', 'docs\contact-sheet.png')
           foreach ($s in 0,7,10,19,25,26,35,40,48,56) {
             $jobs += ,@('--render', "$s", "docs\scene-$s.png", '1280', '720', '6.0')
           }
@@ -93,23 +92,15 @@ jobs:
               if ($code -ne 0) { $failed = $true }
             }
           }
-          if ($failed) { throw "smoke test failed, see smoke-log.txt" }
-
-      - name: Record smoke diagnostics
-        if: always()
-        shell: pwsh
-        run: |
-          if (Test-Path smoke-log.txt) {
+          if ($failed) {
             Get-Content smoke-log.txt
             if (Test-Path smoke-fail.txt) { Remove-Item smoke-fail.txt }
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add smoke-log.txt
-            git diff --cached --quiet
-            if ($LASTEXITCODE -ne 0) {
-              git commit -m "Record smoke diagnostics [skip ci]"
-              git push
-            }
+            git commit -m "Record smoke test failure [skip ci]"
+            git push
+            throw "smoke test failed, see smoke-log.txt"
           }
 
       - name: Package
