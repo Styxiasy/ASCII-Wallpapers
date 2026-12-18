@@ -1,0 +1,171 @@
+//! Calm scenes, part 3.
+
+use crate::mathx::*;
+use crate::scenes::stars;
+
+pub fn misty_mountains(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
+    let g = (y + 0.5).clamp(0.0, 1.0);
+    let mut v = 0.10 + 0.22 * (1.0 - g);
+    let mut col = mix3([0.55, 0.62, 0.74], [0.98, 0.72, 0.55], g * 0.85);
+    let sun = glow(((x - 0.3).powi(2) + (y + 0.25).powi(2)).sqrt(), 0.5) * 0.4;
+    v += sun;
+    col = mix3(col, [1.0, 0.86, 0.66], (sun * 0.6).min(1.0));
+    for i in 0..4 {
+        let fi = i as f32;
+        let ridge = -0.20
+            + fi * 0.17
+            + 0.11 * fbm2(x * (1.2 + fi * 0.35) + fi * 3.0 + t * 0.01, fi * 7.0, 4)
+            + 0.04 * (x * (3.5 + fi) + fi * 2.0 + t * 0.03).sin();
+        if y > ridge {
+            let depth = clamp01((y - ridge) / 0.4);
+            let tone = 0.38 - fi * 0.075;
+            let tex = (0.10 * fbm2(x * 14.0 + fi * 5.0, y * 14.0, 3)).max(0.0);
+            v = tone * (0.55 - 0.3 * depth) + tex * 0.35 + 0.10 * (1.0 - depth);
+            col = mix3([0.26, 0.32, 0.42], [0.60, 0.62, 0.68], ((1.0 - depth) * (0.9 - fi * 0.15)).max(0.0));
+            col = mix3(col, [0.98, 0.78, 0.62], sun * 0.5 * (1.0 - depth));
+            let mist = glow(y - ridge - 0.12, 0.07) * 0.22;
+            v += mist * 0.5;
+            col = mix3(col, [0.85, 0.88, 0.92], mist.min(1.0));
+        }
+    }
+    let mist = smoothstep(0.05, 0.6, fbm2(x * 2.2 + t * 0.06, y * 5.0 + 9.0, 3) + 0.25)
+        * smoothstep(-0.15, 0.2, y)
+        * 0.28;
+    v = v * (1.0 - mist) + mist * 0.75;
+    col = mix3(col, [0.86, 0.88, 0.92], mist);
+    (v.min(1.0), col)
+}
+
+pub fn willow_lake(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
+    let hz = 0.10f32;
+    let mut v = 0.08;
+    let mut col = mix3([0.06, 0.12, 0.12], [0.30, 0.42, 0.32], clamp01(y + 0.5));
+    if y < hz {
+        let n = 16.0f32;
+        let sx = (x + 0.9) / 1.8 * n;
+        let ix = sx.floor() as i32;
+        let depth = (y + 0.5).clamp(0.0, 1.0);
+        for dcol in 0..2 {
+            let c = ix - dcol + 1;
+            let h = hash2i(c, 3);
+            if h < 0.30 {
+                continue;
+            }
+            let base_x = (c as f32 + 0.5 + 0.3 * (hash2i(c, 9) - 0.5)) / n * 1.8 - 0.9;
+            let len = 0.35 + 0.35 * hash2i(c, 11);
+            if depth < len + 0.06 {
+                let sway = 0.09 * depth * (t * 0.7 + h * 6.0 + base_x * 2.0).sin();
+                let sxw = base_x + sway;
+                let d = (x - sxw).abs();
+                let fade = 1.0 - smoothstep(len * 0.55, len, depth);
+                let k = glow(d, 0.020) * (0.45 + 0.55 * fade) * 0.9;
+                v += k;
+                col = mix3(col, hsv(0.27 + 0.06 * h, 0.55, 1.0), k.min(1.0));
+                let tick = if fract(depth * 38.0 + h * 9.0) < 0.18 { 1.0 } else { 0.0 };
+                let leaf = tick * glow(d, 0.035) * 0.35;
+                v += leaf;
+            }
+        }
+    } else {
+        let wy = y - hz;
+        let rip = ((wy * 70.0 - t * 2.0 + (x * 5.0 + t * 0.3).sin()).sin() * 0.5 + 0.5).powf(3.0) * 0.28;
+        let refl = glow(x.abs(), 0.6) * 0.18;
+        v = (0.08 + rip * (0.4 + 0.6 * (1.0 - wy)) + refl).min(1.0);
+        col = mix3([0.03, 0.08, 0.08], [0.25, 0.48, 0.35], (rip + refl).min(1.0));
+    }
+    (v.min(1.0), col)
+}
+
+pub fn pastel_waves(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
+    let mut v = 0.05;
+    let mut col = [0.04, 0.05, 0.10];
+    for i in 0..9 {
+        let fi = i as f32;
+        let y0 = -0.42
+            + fi * 0.105
+            + 0.075 * (x * (1.1 + fi * 0.07) + t * (0.35 + fi * 0.045) + fi * 0.9).sin()
+            + 0.03 * (x * 3.1 - t * 0.5 + fi * 1.7).sin();
+        let d = y - y0;
+        let glowk = glow(d.abs(), 0.075) * 0.75 + glow((d + 0.03).abs(), 0.02) * 0.5;
+        let c = pal(
+            fi * 0.115 + x * 0.12 + t * 0.03,
+            [0.62, 0.60, 0.68],
+            [0.36, 0.34, 0.33],
+            [1.0, 1.0, 1.0],
+            [0.10, 0.38, 0.68],
+        );
+        v += glowk * 0.8;
+        col = mix3(col, c, (glowk * 1.4).min(1.0));
+    }
+    (v.min(1.0), col)
+}
+
+pub fn lantern_sky(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
+    let st = stars(x, y, t, 18.0, 61);
+    let mut v = 0.05 + st * 0.7;
+    let mut col = mix3([0.04, 0.05, 0.12], [0.75, 0.85, 1.0], st.min(1.0));
+    let hill = 0.26 + 0.06 * (x * 2.3 + t * 0.05).sin() + 0.03 * (x * 5.0 - t * 0.08).sin();
+    if y > hill {
+        v = 0.06;
+        col = [0.03, 0.05, 0.08];
+    }
+    for i in 0..14 {
+        let fi = i as f32;
+        let h = hash2i(i, 71);
+        let h2 = hash2i(i, 97);
+        let rise = y + 0.55 - ((fi * 0.137 + t * (0.035 + h * 0.03)) % 1.0) * 1.1;
+        let lx = -0.9 + h * 1.8 + 0.05 * (t * 0.4 + fi * 2.0).sin() - rise * 0.15;
+        let d = ((x - lx).powi(2) + (rise * 1.25).powi(2)).sqrt();
+        let flick = 0.75 + 0.25 * (t * (2.0 + h * 3.0) + fi).sin();
+        let k = (glow(d, 0.10) * 0.95 + glow(d, 0.30) * 0.25) * flick * (0.45 + 0.55 * h2.min(1.0));
+        if k > 0.0 {
+            v += k;
+            col = mix3(col, [1.0, 0.62, 0.22], (k * 1.3).min(1.0));
+        }
+    }
+    (v.min(1.0), col)
+}
+
+pub fn firefly_meadow(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
+    let st = stars(x, y, t, 20.0, 77);
+    let mut v = 0.05 + st * 0.55;
+    let mut col = mix3([0.03, 0.05, 0.11], [0.70, 0.80, 1.0], st.min(1.0));
+    let hill = 0.18 + 0.05 * (x * 1.9 + t * 0.06).sin() + 0.025 * (x * 5.2).sin();
+    if y > hill {
+        let depth = clamp01((y - hill) / 0.35);
+        v = 0.05 + 0.06 * (1.0 - depth);
+        col = [0.03, 0.08, 0.04];
+        let gx = x * 55.0 + 0.9 * (t * 0.6 + y * 20.0).sin() * (y - hill);
+        if (gx - gx.floor() - 0.5).abs() < 0.16 {
+            v += 0.10 * (1.0 - depth * 0.5);
+            col = [0.10, 0.24, 0.10];
+        }
+    }
+    for i in 0..16 {
+        let fi = i as f32;
+        let h = hash2i(i, 13);
+        let h2 = hash2i(i, 29);
+        let fx = -0.9 + h * 1.8 + 0.16 * (t * (0.25 + h2 * 0.3) + fi).sin();
+        let fy = hill - 0.05 + h2 * 0.5 + 0.07 * (t * (0.4 + h) + fi * 2.1).cos();
+        let d = ((x - fx).powi(2) + (y - fy).powi(2)).sqrt();
+        let blink = ((t * (0.9 + h * 1.4) + fi * 1.7).sin() * 0.5 + 0.5).powf(5.0);
+        let k = (glow(d, 0.035) + glow(d, 0.14) * 0.25) * blink;
+        if k > 0.0 {
+            v += k;
+            col = mix3(col, [0.80, 1.0, 0.35], k.min(1.0));
+        }
+    }
+    (v.min(1.0), col)
+}
+
+pub fn glacier_light(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
+    let a = t * 0.02;
+    let n = fbm2(x * 2.4 + a, y * 3.0 - a * 0.5, 5);
+    let ridge = (1.0 - (n * 2.0).abs()).max(0.0).powf(4.0);
+    let sweep = glow(((x * 0.55 + y) - ((t * 0.16).rem_euclid(2.4) - 1.2)).abs(), 0.42);
+    let facets = noise2(x * 9.0 + 3.0, y * 9.0) * 0.5 + 0.5;
+    let v = (0.10 + ridge * 0.55 + facets * 0.16 + ridge * sweep * 0.75).min(1.0);
+    let col = mix3([0.10, 0.28, 0.48], [0.78, 0.96, 1.0], (ridge * 0.75 + sweep * ridge * 0.8).min(1.0));
+    let sp = stars(x, y, t * 0.7, 24.0, 33) * (0.4 + 0.6 * ridge);
+    ((v + sp * 0.4).min(1.0), mix3(col, [1.0, 1.0, 1.0], (sp * 0.7).min(1.0)))
+}

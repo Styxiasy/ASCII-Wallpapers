@@ -1,2 +1,163 @@
-# ASCII-Wallpapers
-Animated ASCII-art wallpapers in Rust: 58 scenes, generated music and ambience, image-to-ASCII studio, video export
+# ASCII Wallpapers
+
+Animated ASCII-art wallpapers, built in Rust. 58 handcrafted scenes render as
+coloured text in real time, with generated music and scene ambience, an
+image-to-ASCII studio and a video exporter.
+
+![ASCII Wallpapers main window](docs/ui-0.png)
+
+## Highlights
+
+- **58 animated wallpapers** (29 calm, 29 energetic). Every scene is a pure
+  function of position and time, so motion is smooth at any resolution and any
+  frame rate.
+- **Six character sets** (Classic, Dense, Minimal, Binary, Bubbles, Shade),
+  **six colour modes** (Scene colour, Mono, Phosphor, Amber, Ice, Vapor) and
+  live brightness, contrast and speed controls.
+- **Generated soundtrack**: six procedural music tracks. Calm scenes get
+  dreamy pads, bells and slow arpeggios; energetic scenes get synth bass,
+  arps, leads and drums. Tracks are synthesised live; no audio files are
+  downloaded or bundled.
+- **Scene ambience**: nine background sound beds (wind, ocean, rain, night,
+  fire, space, city, forest, none) follow the selected scene, or can be chosen
+  by hand.
+- **Audio mixer**: change the track at any time, set music volume, ambience
+  volume and master volume, or mute everything.
+- **Own image to ASCII**: load a PNG, JPG or BMP and convert it into the same
+  ASCII style, with invert and living-motion options. Use it as the wallpaper
+  and export it like any scene.
+- **Video export**: save any scene or your converted image as a video. Pick
+  the resolution (720p, 1080p, 1440p, 4K), frame rate (24, 30 or 60 fps),
+  frame count, JPEG quality and file name. AVI (MJPEG) export is built in;
+  MP4 (H.264) export works when `ffmpeg` is on `PATH`.
+- **Built to stay light**: a frame-rate cap, optional half-resolution preview,
+  a single reusable pixel buffer per frame and Eco mode (5 FPS while another
+  window has focus) keep CPU use low during games and other work.
+- **Hardened by design**: fully offline, no unsafe code
+  (`#![forbid(unsafe_code)]`), allowlisted image formats, strict size and
+  dimension limits, sanitised export names and clamped settings. See
+  [SECURITY.md](SECURITY.md).
+
+![Contact sheet of all 58 scenes](docs/contact-sheet.png)
+
+## A few scenes
+
+| | |
+|---|---|
+| ![Nebula Bloom](docs/scene-7.png) | ![Midnight City](docs/scene-25.png) |
+| ![Equalizer Wall](docs/scene-40.png) | ![Black Hole](docs/scene-56.png) |
+
+## Download
+
+Windows builds are attached to the
+[latest release](../../releases/latest):
+
+- `ASCII-Wallpapers.exe` (portable, no installer)
+- `SHA256SUMS.txt`
+
+On Windows, the app plays music and ambience through the default audio output
+device. On other platforms, the preview, export and image studio work the
+same; audio output is enabled for Windows and macOS builds.
+
+## Run from source
+
+Requirements: a recent stable Rust toolchain (`rustc` 1.80 or newer).
+
+```sh
+cargo run --release
+```
+
+Headless render modes (used by CI as a smoke test, handy for thumbnails):
+
+```sh
+# contact sheet of every scene -> PNG
+cargo run --release -- --contact-sheet docs/contact-sheet.png
+
+# one scene -> PNG : --render <scene index> <out.png> [width] [height] [time]
+cargo run --release -- --render 25 docs/scene-25.png 1280 720 6.0
+
+# one UI still -> PNG : --ui <tab 0-4> <out.png>
+cargo run --release -- --ui 0 docs/ui-0.png
+```
+
+Tests:
+
+```sh
+cargo test --release
+```
+
+## Using the app
+
+| Area | What it does |
+|---|---|
+| **Library** (left) | All 58 scenes with a mood marker. Scroll with the mouse wheel or click a scene. `CUSTOM IMAGE` switches to your converted picture. |
+| **Preview** (centre) | Live ASCII wallpaper with a caption strip showing scene, mood, active music track and ambience. |
+| **SCENE** tab | Character set, colour mode, brightness, contrast, motion speed, CRT scanlines, freeze, and `SURPRISE ME`. |
+| **EXPORT** tab | Resolution, frame rate, format, frame count (`-100`, `-30`, `+30`, `+100`), JPEG quality, file name, output folder. `EXPORT VIDEO` runs in the background with a progress bar and a cancel button. |
+| **AUDIO** tab | Music track selector, auto-track-by-mood toggle, music / ambience / master volume, background sound selector, mute. |
+| **IMAGE** tab | Scan a folder for pictures or type a path, click a file to convert it, set invert and living motion, then `SHOW IN PREVIEW`. |
+| **PERF** tab | Max frame rate (24 / 30 / 60 / 120 FPS), preview quality (Full / Half), Eco when unfocused, and live render statistics. |
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Left` / `Right` | Previous / next scene |
+| `Space` | Freeze or resume motion |
+| `M` | Mute or unmute all audio |
+| `Esc` | Quit (saves settings) |
+
+Settings are stored as JSON in `%APPDATA%\ASCII-Wallpapers\settings.json` on
+Windows, or `$XDG_CONFIG_HOME/ascii-wallpapers/settings.json` elsewhere.
+
+## How it is built
+
+- **Rendering** (`src/canvas.rs`, `src/scenes/`): each scene is a small
+  mathematical field returning brightness and colour for every cell of an
+  8x12 pixel character grid. The renderer maps brightness to a character ramp,
+  paints a tinted cell background and blits an 8x8 bitmap glyph
+  (`font8x8`). No GPU, shaders or heavy UI toolkit are involved; the window
+  and input come from `minifb`.
+- **Audio** (`src/audio/synth.rs`): a deterministic stereo synthesiser with
+  polyBLEP oscillators, ADSR envelopes, one-pole filters, a 16th-note
+  sequencer, scheduled drums, and procedural ambience generators. The UI
+  writes lock-free atomics; the audio thread reads them and smooths every
+  change to avoid clicks.
+- **Export** (`src/export.rs`): frames are rendered at the target resolution,
+  JPEG-encoded and muxed into a RIFF AVI file with an `idx1` index, or piped
+  to `ffmpeg` for H.264 MP4. Export runs on a worker thread and can be
+  cancelled.
+- **Image studio** (`src/image_ascii.rs`): images are validated, decoded,
+  fitted to the cell aspect ratio and sampled bilinearly at any output size.
+- **UI** (`src/ui.rs`, `src/panels.rs`, `src/panels_media.rs`): a compact
+  immediate-mode toolkit drawn on the same pixel buffer.
+
+### Project layout
+
+```
+src/
+  main.rs          entry point and headless render modes
+  app.rs           state, settings, input, preview renderer, main loop
+  panels.rs        header, library, preview frame, SCENE/AUDIO/PERF tabs
+  panels_media.rs  EXPORT and IMAGE tabs
+  ui.rs            immediate-mode widgets
+  canvas.rs        ASCII grid renderer and colour modes
+  scenes/          58 scene fields (calm1..calm5, eng1..eng5) and registry
+  audio/           synthesizer and platform output
+  export.rs        AVI writer and MP4 (ffmpeg) export
+  image_ascii.rs   secure image loading and ASCII sampling
+  security.rs      limits, path/name sanitising, settings file handling
+  mathx.rs         noise, palettes and helpers for the scene fields
+  font.rs          8x8 / 8x16 text drawing
+```
+
+## Dependencies
+
+Kept small on purpose: `minifb` (window and input), `image` (PNG/JPEG/BMP and
+JPEG encoding), `font8x8` (bitmap font), `serde` / `serde_json` (settings), and
+`rodio` on Windows and macOS only (audio output). Everything else is the Rust
+standard library.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,13 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
+# Local exports and scratch files
+*.avi
+*.mp4
+/out/
+/test_out/
+
+# OS noise
+Thumbs.db
+.DS_Store
