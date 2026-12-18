@@ -1,0 +1,153 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: build-windows
+  cancel-in-progress: false
+
+env:
+  APP_VERSION: "1.0.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+
+      - name: Restore seed (first run only)
+        if: hashFiles('seed/part-*.txt') != ''
+        shell: pwsh
+        run: |
+          $b64 = ""
+          Get-ChildItem seed\part-*.txt | Sort-Object Name | ForEach-Object {
+            $b64 += (Get-Content $_.FullName -Raw)
+          }
+          $b64 = $b64 -replace "\s", ""
+          $bytes = [Convert]::FromBase64String($b64)
+          $tgz = Join-Path $env:RUNNER_TEMP "seed.tar.gz"
+          [IO.File]::WriteAllBytes($tgz, $bytes)
+          tar -xzf $tgz -C .
+          if ($LASTEXITCODE -ne 0) { throw "seed extraction failed" }
+          Remove-Item -Recurse -Force seed
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import ASCII Wallpapers source [skip ci]"
+          git push
+          if ($LASTEXITCODE -ne 0) { throw "seed commit failed" }
+
+      - name: Ensure Cargo.lock exists
+        shell: pwsh
+        run: |
+          if (!(Test-Path Cargo.lock)) { cargo generate-lockfile }
+
+      - name: Clippy
+        run: cargo clippy --all-targets
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Generate previews and UI stills (smoke test)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force docs | Out-Null
+          .\target\release\ascii-wallpapers.exe --contact-sheet docs\contact-sheet.png
+          if ($LASTEXITCODE -ne 0) { throw "contact sheet failed" }
+          foreach ($s in 0,7,10,19,25,26,35,40,48,56) {
+            .\target\release\ascii-wallpapers.exe --render $s "docs\scene-$s.png" 1280 720 6.0
+            if ($LASTEXITCODE -ne 0) { throw "scene render failed: $s" }
+          }
+          foreach ($t in 0,1,2,3,4) {
+            .\target\release\ascii-wallpapers.exe --ui $t "docs\ui-$t.png"
+            if ($LASTEXITCODE -ne 0) { throw "ui render failed: $t" }
+          }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target\release\ascii-wallpapers.exe dist\ASCII-Wallpapers.exe
+          Copy-Item README.md, LICENSE, SECURITY.md dist\
+          $hash = (Get-FileHash dist\ASCII-Wallpapers.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path dist\SHA256SUMS.txt -Value "$hash *ASCII-Wallpapers.exe" -Encoding ascii
+          Compress-Archive -Path dist\* -DestinationPath "ASCII-Wallpapers-v$env:APP_VERSION-windows-x64.zip" -Force
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASCII-Wallpapers-v${{ env.APP_VERSION }}-windows-x64
+          path: |
+            ASCII-Wallpapers-v${{ env.APP_VERSION }}-windows-x64.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish release
+        if: success() && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: ASCII Wallpapers v${{ env.APP_VERSION }}
+          body: |
+            ASCII Wallpapers v${{ env.APP_VERSION }} for Windows x64.
+
+            - 58 animated ASCII wallpapers (29 calm, 29 energetic)
+            - Generated music tracks and scene ambience with a mixer
+            - Own image to ASCII studio
+            - Video export: AVI (built-in) and MP4 (needs ffmpeg)
+
+            Verify the download against `SHA256SUMS.txt`.
+          files: |
+            ASCII-Wallpapers-v${{ env.APP_VERSION }}-windows-x64.zip
+            dist/SHA256SUMS.txt
+
+      - name: Commit generated previews and lockfile
+        if: success() && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs Cargo.lock
+          $changes = git status --porcelain
+          if ($changes) {
+            git commit -m "Refresh generated previews and lockfile [skip ci]"
+            git push
+          } else {
+            Write-Host "Nothing to commit."
+          }
+
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Ensure Cargo.lock exists
+        run: test -f Cargo.lock || cargo generate-lockfile
+      - uses: rustsec/audit-check@v2.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
