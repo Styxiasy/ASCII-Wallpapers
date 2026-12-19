@@ -1,7 +1,7 @@
 //! Energetic scenes, part 2.
 
 use crate::mathx::*;
-use crate::scenes::{rain_layer, motes, star_dust, stars, water_glints, Out};
+use crate::scenes::{motes, rain_layer, star_dust, stars, Out};
 
 pub fn fireworks_finale(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.04;
@@ -44,6 +44,10 @@ pub fn fireworks_finale(x: f32, y: f32, t: f32) -> Out {
     let smoke = smoke * 0.12 * (1.0 - smoothstep(0.3, 0.5, y));
     v += smoke;
     col = mix3(col, [0.3, 0.3, 0.35], smoke.min(1.0));
+    // spark trails
+    let sp = motes(x, y, t * 1.2, 10.0, 21) * 0.15 * (0.5 - y).max(0.0);
+    v = (v + sp * 0.2).min(1.0);
+    col = mix3(col, [1.0, 0.8, 0.4], (sp * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -96,6 +100,10 @@ pub fn storm_front(x: f32, y: f32, t: f32) -> Out {
     let cloudpatch = smoothstep(0.5, 0.75, cloud2) * 0.15 * smoothstep(0.5, -0.2, y);
     v += cloudpatch;
     col = mix3(col, [0.35, 0.4, 0.5], (cloudpatch * 0.6).min(1.0));
+    // wind debris
+    let wd = motes(x, y, t * 1.5, 8.0, 23) * 0.12 * (1.0 - y.abs());
+    v = (v + wd * 0.2).min(1.0);
+    col = mix3(col, [0.5, 0.6, 0.7], (wd * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -104,9 +112,9 @@ pub fn volcano_pulse(x: f32, y: f32, t: f32) -> Out {
     let cracks = smoothstep(0.55, 0.78, n);
     let gloww = smoothstep(0.62, 0.85, n);
     let pulse = 0.85 + 0.15 * (t * 1.4 + x * 3.0 + y * 2.0).sin();
-    let mut v = (0.12 + cracks * 0.6 + gloww * 0.5 * pulse).min(1.0);
-    let mut col = mix3([0.10, 0.04, 0.02], [0.95, 0.28, 0.05], (cracks * 0.9).min(1.0));
-    let mut col = mix3(col, [1.0, 0.85, 0.35], (gloww * pulse * 0.9).min(1.0));
+    let v = (0.12 + cracks * 0.6 + gloww * 0.5 * pulse).min(1.0);
+    let col = mix3([0.10, 0.04, 0.02], [0.95, 0.28, 0.05], (cracks * 0.9).min(1.0));
+    let col = mix3(col, [1.0, 0.85, 0.35], (gloww * pulse * 0.9).min(1.0));
     let n2 = fbm2(x * 8.0 - t * 0.5, y * 8.0 + t * 0.3, 4);
     let veins = smoothstep(0.60, 0.78, n2) * (1.0 - gloww) * 0.4;
     let mut v = (v + veins).min(1.0);
@@ -133,6 +141,10 @@ pub fn volcano_pulse(x: f32, y: f32, t: f32) -> Out {
         v = v * 0.6 + 0.05;
         col = mix3(col, [0.08, 0.04, 0.03], 0.6);
     }
+    // ash
+    let ash = motes(x, y, t * 0.3, 18.0, 29) * 0.15 * (0.5 - y).max(0.0);
+    v = (v + ash * 0.2).min(1.0);
+    col = mix3(col, [0.3, 0.25, 0.2], (ash * 0.3).min(1.0));
     (v, col)
 }
 
@@ -158,6 +170,10 @@ pub fn thunder_run(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 22.0, 9) * (0.3 - y).max(0.0) * 3.0;
     v = (v + st * 0.3).min(1.0);
     col = mix3(col, [0.7, 0.8, 1.0], (st * 0.4).min(1.0));
+    // rain spray
+    let rs = motes(x, y, t * 1.8, 12.0, 31) * 0.1 * (0.5 - y).max(0.0);
+    v = (v + rs * 0.2).min(1.0);
+    col = mix3(col, [0.8, 0.9, 1.0], (rs * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -181,6 +197,10 @@ pub fn speed_tunnel(x: f32, y: f32, t: f32) -> Out {
     let dust = star_dust(x, y, t, 30.0, 5) * 0.25 * depth;
     v = (v + dust).min(1.0);
     col = mix3(col, [0.4, 0.8, 1.0], (dust * 0.4).min(1.0));
+    // energy sparks
+    let es = motes(x, y, t * 2.0, 14.0, 37) * 0.15 * depth;
+    v = (v + es * 0.25).min(1.0);
+    col = mix3(col, [1.0, 0.6, 1.0], (es * 0.35).min(1.0));
     (v, col)
 }
 
@@ -190,7 +210,7 @@ pub fn equalizer_wall(x: f32, y: f32, t: f32) -> Out {
     let bars = 24;
     let bw = 2.0 / bars as f32;
     let bi = ((x + 1.0) / bw).floor() as i32;
-    let bx = (bi as f32 + 0.5) * bw - 1.0;
+    let _bx = (bi as f32 + 0.5) * bw - 1.0;
     let h = (hash2i(bi, 1) * 0.6 + 0.4) * (0.4 + 0.6 * (t * (1.5 + hash2i(bi, 2) * 2.0) + bi as f32 * 0.7).sin().abs());
     let bar_top = -0.5 + h * 0.9;
     if y > bar_top {
@@ -217,5 +237,9 @@ pub fn equalizer_wall(x: f32, y: f32, t: f32) -> Out {
     let grid = ((x * 12.0).sin().abs() * (y * 12.0).sin().abs()).powf(8.0) * 0.15;
     v += grid;
     col = mix3(col, [0.3, 0.4, 0.6], grid.min(1.0));
+    // bass ripples
+    let br = motes(x, y, t * 0.8, 6.0, 41) * 0.12 * (-y).max(0.0);
+    v = (v + br * 0.2).min(1.0);
+    col = mix3(col, [0.8, 0.3, 1.0], (br * 0.3).min(1.0));
     (v.min(1.0), col)
 }

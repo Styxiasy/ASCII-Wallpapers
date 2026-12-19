@@ -1,7 +1,7 @@
 //! Energetic scenes, part 4.
 
 use crate::mathx::*;
-use crate::scenes::{rain_layer, motes, star_dust, stars, water_glints, Out};
+use crate::scenes::{motes, rain_layer, star_dust, stars, Out};
 
 pub fn robo_factory(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.06;
@@ -30,6 +30,10 @@ pub fn robo_factory(x: f32, y: f32, t: f32) -> Out {
     let rivet = (x * 20.0 - t * 4.0).sin().abs().powf(12.0) * belt * 0.5;
     v += rivet;
     col = mix3(col, [0.9, 0.8, 0.5], rivet.min(1.0));
+    // factory lights
+    let fl = motes(x, y, t * 0.6, 6.0, 61) * 0.12 * (0.3 - y).max(0.0);
+    v = (v + fl * 0.2).min(1.0);
+    col = mix3(col, [1.0, 0.9, 0.6], (fl * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -38,18 +42,22 @@ pub fn jump_gate(x: f32, y: f32, t: f32) -> Out {
     let ang = y.atan2(x);
     let spin = ang - t * 0.8;
     let ring = glow((r - 0.5).abs(), 0.04) * (0.6 + 0.4 * (spin * 6.0).sin().abs());
-    let mut v = (0.06 + ring * (1.0 - smoothstep(0.0, 0.9, r)) + 0.1 * (1.0 - smoothstep(0.0, 0.15, r))).min(1.0);
-    let mut col = mix3([0.02, 0.02, 0.06], [0.6, 0.4, 1.0], (ring * 0.9).min(1.0));
+    let v = (0.06 + ring * (1.0 - smoothstep(0.0, 0.9, r)) + 0.1 * (1.0 - smoothstep(0.0, 0.15, r))).min(1.0);
+    let col = mix3([0.02, 0.02, 0.06], [0.6, 0.4, 1.0], (ring * 0.9).min(1.0));
     let st = stars(x, y, t, 26.0, 21) * smoothstep(0.15, 0.9, r) * 0.7;
-    let mut v = (v + st).min(1.0);
-    let mut col = mix3(col, [0.8, 0.85, 1.0], (st * 0.6).min(1.0));
+    let v = (v + st).min(1.0);
+    let col = mix3(col, [0.8, 0.85, 1.0], (st * 0.6).min(1.0));
     let photon = glow((r - 0.16).abs(), 0.015) * (0.6 + 0.4 * (spin * 12.0).sin().abs()) * 0.5;
-    let mut v = (v + photon).min(1.0);
-    let mut col = mix3(col, [1.0, 0.9, 0.7], (photon * 0.7).min(1.0));
+    let v = (v + photon).min(1.0);
+    let col = mix3(col, [1.0, 0.9, 0.7], (photon * 0.7).min(1.0));
     let lens = smoothstep(0.12, 0.35, r) * (1.0 - smoothstep(0.35, 0.7, r)) * (0.3 + 0.7 * (spin * 8.0).sin().abs()) * 0.25;
-    let mut v = (v + lens).min(1.0);
-    let mut col = mix3(col, [0.7, 0.75, 1.0], (lens * 0.5).min(1.0));
-    (v, col)
+    let v = (v + lens).min(1.0);
+    let col = mix3(col, [0.7, 0.75, 1.0], (lens * 0.5).min(1.0));
+    // energy arcs
+    let ea = star_dust(x, y, t * 0.9, 10.0, 63) * 0.1 * (0.5 - r).max(0.0);
+    let vv = (v + ea * 0.2).min(1.0);
+    let cc = mix3(col, [0.8, 0.7, 1.0], (ea * 0.3).min(1.0));
+    (vv, cc)
 }
 
 pub fn skyline_traffic(x: f32, y: f32, t: f32) -> Out {
@@ -110,6 +118,10 @@ pub fn skyline_traffic(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, [0.9, 0.95, 1.0], k.min(1.0));
         }
     }
+    // traffic trails
+    let tt = motes(x, y, t * 1.2, 8.0, 67) * 0.1 * smoothstep(0.0, 0.4, y);
+    v = (v + tt * 0.2).min(1.0);
+    col = mix3(col, [1.0, 0.6, 0.3], (tt * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -168,6 +180,10 @@ pub fn lightning_field(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, [0.6, 0.7, 0.85], (k * 0.5).min(1.0));
         }
     }
+    // rain mist
+    let rm = motes(x, y, t * 0.7, 14.0, 71) * 0.1 * smoothstep(0.0, 0.5, y);
+    v = (v + rm * 0.2).min(1.0);
+    col = mix3(col, [0.7, 0.8, 0.9], (rm * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -186,6 +202,10 @@ pub fn prism_rave(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(rx, ry, t, 26.0, 3) * 0.3;
     v = (v + st).min(1.0);
     col = mix3(col, [0.8, 0.85, 1.0], (st * 0.4).min(1.0));
+    // prism shards
+    let sh = motes(rx, ry, t * 1.1, 10.0, 73) * 0.12;
+    v = (v + sh * 0.2).min(1.0);
+    col = mix3(col, [1.0, 0.9, 1.0], (sh * 0.3).min(1.0));
     (v, col)
 }
 
@@ -211,5 +231,9 @@ pub fn rocket_launch(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 22.0, 5) * (0.5 - y).max(0.0) * 2.0;
     v = (v + st * 0.4).min(1.0);
     col = mix3(col, [0.7, 0.8, 1.0], (st * 0.4).min(1.0));
+    // exhaust sparks
+    let es = motes(x, y, t * 2.0, 12.0, 79) * 0.12 * (y - ry).max(0.0);
+    v = (v + es * 0.25).min(1.0);
+    col = mix3(col, [1.0, 0.7, 0.3], (es * 0.35).min(1.0));
     (v.min(1.0), col)
 }
