@@ -78,7 +78,7 @@ impl Default for Settings {
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
             .or_else(|| std::env::current_dir().ok())
             .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|_| ".".to_string());
+            .unwrap_or_else(|| ".".to_string());
         Self {
             scene: 0,
             ramp: 0,
