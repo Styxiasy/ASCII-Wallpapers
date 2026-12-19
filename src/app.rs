@@ -59,6 +59,9 @@ pub struct Settings {
     pub custom_anim: bool,
     pub custom_mode: bool,
     pub wallpaper_auto: bool,
+    pub parallax: bool,
+    pub live_wallpaper: bool,
+    pub auto_export: bool,
     // ui
     pub tab: u8,
     pub list_scroll: i32,
@@ -108,6 +111,9 @@ impl Default for Settings {
             custom_anim: true,
             custom_mode: false,
             wallpaper_auto: false,
+            parallax: true,
+            live_wallpaper: false,
+            auto_export: false,
             tab: 0,
             list_scroll: 0,
             img_scroll: 0,
@@ -170,6 +176,7 @@ impl Settings {
             speed: self.speed,
             custom_invert: self.custom_invert,
             custom_anim: self.custom_anim,
+            parallax: self.parallax,
         }
     }
 }
@@ -261,8 +268,12 @@ pub struct App {
     pub preview_w: usize,
     pub preview_h: usize,
     pub wp_busy: bool,
-    pub wp_state: Option<Arc<std::sync::Mutex<Option<(String, bool)>>>>,
+    pub wp_rx: Option<std::sync::mpsc::Receiver<(String, bool)>>,
     pub auto_wp_timer: f32,
+    pub live_wp_timer: f32,
+    pub exp_busy: bool,
+    pub exp_rx: Option<std::sync::mpsc::Receiver<(String, bool)>>,
+    pub auto_exp_timer: f32,
 }
 
 impl App {
@@ -319,8 +330,12 @@ impl App {
             preview_w: 0,
             preview_h: 0,
             wp_busy: false,
-            wp_state: None,
+            wp_rx: None,
             auto_wp_timer: 0.0,
+            live_wp_timer: 2.0,
+            exp_busy: false,
+            exp_rx: None,
+            auto_exp_timer: 0.0,
             set,
         };
         // Prepare the image list lazily if a path is already stored.
@@ -381,6 +396,9 @@ impl App {
             self.set.track_manual = self.current_track();
         }
         self.dirty();
+        if self.set.auto_export {
+            self.auto_exp_timer = 0.5;
+        }
     }
 
     pub fn load_custom_from(&mut self, path: &str) -> bool {
@@ -401,7 +419,7 @@ impl App {
                 true
             }
             Err(e) => {
-                self.custom_status = format!("Image rejected: {e}");
+                self.custom_status = format!("Error: {e}");
                 self.set_status(&format!("Image rejected: {e}"), true);
                 false
             }
@@ -517,15 +535,20 @@ impl App {
         }
         // poll wallpaper job
         if self.wp_busy {
-            let taken = if let Some(st) = &self.wp_state {
-                st.lock().ok().and_then(|mut g| g.take())
-            } else {
-                None
-            };
-            if let Some((msg, bad)) = taken {
+            let done = self.wp_rx.as_ref().and_then(|rx| rx.try_recv().ok());
+            if let Some((msg, bad)) = done {
                 self.set_status(&msg, bad);
                 self.wp_busy = false;
-                self.wp_state = None;
+                self.wp_rx = None;
+            }
+        }
+        // poll auto-export job
+        if self.exp_busy {
+            let done = self.exp_rx.as_ref().and_then(|rx| rx.try_recv().ok());
+            if let Some((msg, bad)) = done {
+                self.set_status(&msg, bad);
+                self.exp_busy = false;
+                self.exp_rx = None;
             }
         }
         // auto follow scene
@@ -541,6 +564,34 @@ impl App {
             }
         } else {
             self.auto_wp_timer = 0.0;
+        }
+        // live wallpaper (re-apply at a low rate)
+        if self.set.live_wallpaper {
+            if self.wp_busy {
+                self.live_wp_timer = 0.5;
+            } else {
+                self.live_wp_timer -= dt;
+                if self.live_wp_timer <= 0.0 {
+                    self.live_wp_timer = 2.0;
+                    self.start_wallpaper();
+                }
+            }
+        } else {
+            self.live_wp_timer = 0.0;
+        }
+        // auto export (independent)
+        if self.set.auto_export {
+            if self.exp_busy {
+                self.auto_exp_timer = 0.5;
+            } else {
+                self.auto_exp_timer -= dt;
+                if self.auto_exp_timer <= 0.0 {
+                    self.auto_exp_timer = 1.5;
+                    self.start_auto_export();
+                }
+            }
+        } else {
+            self.auto_exp_timer = 0.0;
         }
         self.push_audio();
         let layout = layout(self.w, self.h);
@@ -726,8 +777,8 @@ impl App {
         let params = self.set.render_params();
         let res_idx = self.set.res_idx;
         let time = self.time;
-        let state = Arc::new(std::sync::Mutex::new(None));
-        self.wp_state = Some(state.clone());
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.wp_rx = Some(rx);
         self.wp_busy = true;
         std::thread::Builder::new()
             .name("ascii-wallpaper".into())
@@ -738,9 +789,35 @@ impl App {
                     Ok(p) => (format!("Wallpaper set: {}", p.display()), false),
                     Err(e) => (format!("Wallpaper failed: {e}"), true),
                 };
-                if let Ok(mut g) = state.lock() {
-                    *g = Some((msg, bad));
-                }
+                let _ = tx.send((msg, bad));
+            })
+            .ok();
+    }
+
+    pub fn start_auto_export(&mut self) {
+        if self.exp_busy {
+            return;
+        }
+        let scene = self.set.scene;
+        let custom = if self.set.custom_mode { self.custom.clone() } else { None };
+        let params = self.set.render_params();
+        let res_idx = self.set.res_idx;
+        let time = self.time;
+        let dir = self.set.export_dir.clone();
+        let stem = self.set.export_stem.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.exp_rx = Some(rx);
+        self.exp_busy = true;
+        std::thread::Builder::new()
+            .name("ascii-export-png".into())
+            .spawn(move || {
+                let custom_ref = custom.as_ref().map(|a| a.as_ref());
+                let r = crate::wallpaper::export_png(scene, custom_ref, &params, res_idx, time, std::path::Path::new(&dir), &stem);
+                let (msg, bad) = match &r {
+                    Ok(p) => (format!("Exported: {}", p.display()), false),
+                    Err(e) => (format!("Export failed: {e}"), true),
+                };
+                let _ = tx.send((msg, bad));
             })
             .ok();
     }
@@ -837,6 +914,17 @@ pub fn run() -> Result<(), String> {
     )
     .map_err(|e| format!("Cannot create window: {e}"))?;
 
+    let mut window = Window::new(
+        "ASCII Wallpapers",
+        INIT_W,
+        INIT_H,
+        WindowOptions {
+            resize: true,
+            ..WindowOptions::default()
+        },
+    )
+    .map_err(|e| format!("Cannot create window: {e}"))?;
+
     let mut app = App::init();
     let mut last = Instant::now();
     let mut last_fb_update = Instant::now();
@@ -866,6 +954,7 @@ pub fn run() -> Result<(), String> {
         if app.set.eco && !app.active {
             cap = 5;
         }
+        let target = std::time::Duration::from_secs_f32(1.0 / cap as f32);
         let target = std::time::Duration::from_secs_f32(1.0 / cap as f32);
         let elapsed = last_fb_update.elapsed();
         if elapsed < target {
