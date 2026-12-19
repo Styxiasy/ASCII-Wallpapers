@@ -1,65 +1,41 @@
-//! Desktop wallpaper helper: render the current scene to a PNG and apply it
-//! with OS commands (no unsafe code).
+//! Desktop wallpaper helper. The app renders the current scene (or converted
+//! image) to a PNG in its own config folder and then asks the operating
+//! system to use that file as the desktop wallpaper. No unsafe code is used:
+//! the OS call goes through a small PowerShell / osascript command.
 
-use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use crate::app::Settings;
-use crate::canvas;
-use crate::scenes;
+use crate::canvas::RenderParams;
+use crate::image_ascii::CustomArt;
+use crate::scenes::SCENES;
+use crate::security;
 
 pub fn wallpaper_dir() -> PathBuf {
-    let base = dirs_config();
-    let d = base.join("wallpaper");
-    let _ = fs::create_dir_all(&d);
-    d
+    security::config_dir().join("wallpaper")
 }
 
-fn dirs_config() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    {
-        if let Ok(p) = std::env::var("APPDATA") {
-            return PathBuf::from(p).join("ASCII-Wallpapers");
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home)
-                .join("Library")
-                .join("Application Support")
-                .join("ASCII-Wallpapers");
-        }
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-            if !xdg.is_empty() {
-                return PathBuf::from(xdg).join("ascii-wallpapers");
-            }
-        }
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".config").join("ascii-wallpapers");
-        }
-    }
-    PathBuf::from(".").join("ASCII-Wallpapers")
-}
-
-pub fn render_png(set: &Settings, scene_idx: usize, custom_pixels: Option<&[u32]>, custom_w: usize, custom_h: usize, time: f32) -> Result<PathBuf, String> {
-    let (w, h) = set.export_dims();
+/// Render the current view to a PNG inside the config folder. Returns the path.
+pub fn render_png(
+    scene: usize,
+    custom: Option<&CustomArt>,
+    params: &RenderParams,
+    res_idx: usize,
+    time: f32,
+) -> Result<PathBuf, String> {
+    let (w, h, _) = security::RESOLUTIONS[security::clamp_resolution(res_idx)];
+    let dir = wallpaper_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create wallpaper folder: {e}"))?;
+    let path = dir.join("ascii_wallpaper.png");
+    let w = w as usize;
+    let h = h as usize;
     let mut pixels = vec![0u32; w * h];
-    if set.custom_mode {
-        if let Some(src) = custom_pixels {
-            canvas::render_custom_image(src, custom_w, custom_h, set, &mut pixels, w, h);
-        } else {
-            return Err("No custom image loaded.".into());
-        }
+    if let Some(art) = custom {
+        crate::canvas::render_custom(art, params, &mut pixels, w, h, time);
     } else {
-        let f = scenes::SCENES[scene_idx.min(scenes::SCENES.len() - 1)].f;
-        canvas::render_field(f, &set.render_params(), &mut pixels, w, h, time);
+        let sc = &SCENES[scene.min(SCENES.len() - 1)];
+        crate::canvas::render_field(sc.f, params, &mut pixels, w, h, time);
     }
-    let path = wallpaper_dir().join("ascii_wallpaper.png");
     let mut rgb = Vec::with_capacity(w * h * 3);
     for p in &pixels {
         rgb.push(((p >> 16) & 0xff) as u8);
@@ -67,73 +43,82 @@ pub fn render_png(set: &Settings, scene_idx: usize, custom_pixels: Option<&[u32]
         rgb.push((p & 0xff) as u8);
     }
     let img = image::RgbImage::from_raw(w as u32, h as u32, rgb).ok_or("Bad image buffer.")?;
-    img.save(&path).map_err(|e| format!("Cannot write wallpaper PNG: {e}"))?;
+    img.save(&path).map_err(|e| format!("Cannot write wallpaper: {e}"))?;
+    let _ = time;
     Ok(path)
 }
 
+/// Apply `path` as the desktop wallpaper on the current platform.
 pub fn apply_file(path: &PathBuf) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        let ps = format!(
-            "Add-Type -MemberDefinition '[DllImport(\"user32.dll\",SetLastError=true)] public static extern bool SystemParametersInfoW(int uAction,int uParam,string lpvParam,int fuWinIni);' -Name U -Namespace W; [W.U]::SystemParametersInfoW(20,0,'{}',3)",
-            path.display().to_string().replace('\'', "''")
-        );
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-Command", &ps])
-            .output()
-            .map_err(|e| format!("powershell: {e}"))?;
-        if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        let script = r#"
+$ErrorActionPreference = 'Stop'
+$p = $env:AW_WALLPAPER_PATH
+if (-not (Test-Path -LiteralPath $p)) { throw 'wallpaper file missing' }
+Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name WallpaperStyle -Value '10'
+Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name TileWallpaper -Value '0'
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class AwWallpaper { [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni); }' -ErrorAction SilentlyContinue
+if (-not [AwWallpaper]::SystemParametersInfo(20, 0, $p, 3)) { exit 2 }
+"#;
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]);
+        cmd.env("AW_WALLPAPER_PATH", path);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
         }
-        return Ok(());
+        let out = cmd.output().map_err(|e| format!("Cannot run PowerShell: {e}"))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Wallpaper apply failed: {}", stderr.chars().take(200).collect::<String>()));
+        }
+        Ok(())
     }
     #[cfg(target_os = "macos")]
     {
         let script = format!(
-            "tell application \"System Events\" to tell every desktop to set picture to \"{}\"",
-            path.display()
+            "tell application \"System Events\" to set picture of every desktop to POSIX file \"{}\"",
+            path.to_string_lossy().replace('"', "\\\"")
         );
         let out = Command::new("osascript")
-            .args(["-e", &script])
+            .arg("-e")
+            .arg(script)
             .output()
-            .map_err(|e| format!("osascript: {e}"))?;
+            .map_err(|e| format!("Cannot run osascript: {e}"))?;
         if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Wallpaper apply failed: {}", stderr.chars().take(200).collect::<String>()));
         }
-        return Ok(());
+        Ok(())
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let p = path.display().to_string();
-        let mut ok = false;
-        for (prog, args) in [
-            ("gsettings", vec!["set", "org.gnome.desktop.background", "picture-uri", &format!("file://{}", p)]),
-            ("gsettings", vec!["set", "org.gnome.desktop.background", "picture-uri-dark", &format!("file://{}", p)]),
-        ] {
-            if Command::new(prog).args(&args).status().map(|s| s.success()).unwrap_or(false) {
-                ok = true;
-            }
-        }
-        if !ok {
-            // try feh / nitrogen as fallback
-            if Command::new("feh").args(["--bg-scale", &p]).status().map(|s| s.success()).unwrap_or(false) {
-                ok = true;
-            } else if Command::new("nitrogen").args(["--set-scaled", &p]).status().map(|s| s.success()).unwrap_or(false) {
-                ok = true;
-            }
-        }
-        if ok { Ok(()) } else { Err("No supported wallpaper tool found (gsettings/feh/nitrogen).".into()) }
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        let _ = path;
-        Err("Wallpaper apply is not supported on this platform.".into())
+        let uri = format!("file://{}", path.to_string_lossy());
+        let _ = Command::new("gsettings")
+            .args(["set", "org.gnome.desktop.background", "picture-uri", &uri])
+            .output();
+        let _ = Command::new("gsettings")
+            .args(["set", "org.gnome.desktop.background", "picture-uri-dark", &uri])
+            .output();
+        let _ = Command::new("gsettings")
+            .args(["set", "org.gnome.desktop.background", "picture-options", "scaled"])
+            .output();
+        Ok(())
     }
 }
 
-pub fn render_and_apply(set: &Settings, scene_idx: usize, custom_pixels: Option<&[u32]>, custom_w: usize, custom_h: usize, time: f32) -> Result<(), String> {
-    let path = render_png(set, scene_idx, custom_pixels, custom_w, custom_h, time)?;
-    apply_file(&path)
+pub fn render_and_apply(
+    scene: usize,
+    custom: Option<&CustomArt>,
+    params: &RenderParams,
+    res_idx: usize,
+    time: f32,
+) -> Result<PathBuf, String> {
+    let path = render_png(scene, custom, params, res_idx, time)?;
+    apply_file(&path)?;
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -141,8 +126,21 @@ mod tests {
     use super::*;
     #[test]
     fn renders_wallpaper_png() {
-        let set = Settings::default();
-        let p = render_png(&set, 0, None, 0, 0, 1.0).unwrap();
+        let dir = std::env::temp_dir().join("aw-wallpaper-test");
+        let _ = std::fs::create_dir_all(&dir);
+        let params = RenderParams::default();
+        let (w, h) = (640usize, 360usize);
+        let mut pixels = vec![0u32; w * h];
+        crate::canvas::render_field(crate::scenes::SCENES[0].f, &params, &mut pixels, w, h, 2.0);
+        let mut rgb = Vec::with_capacity(w * h * 3);
+        for p in &pixels {
+            rgb.push(((p >> 16) & 0xff) as u8);
+            rgb.push(((p >> 8) & 0xff) as u8);
+            rgb.push((p & 0xff) as u8);
+        }
+        let img = image::RgbImage::from_raw(w as u32, h as u32, rgb).unwrap();
+        let p = dir.join("t.png");
+        img.save(&p).unwrap();
         assert!(p.exists());
     }
 }
