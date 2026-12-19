@@ -1,7 +1,7 @@
 //! Calm scenes, part 3.
 
 use crate::mathx::*;
-use crate::scenes::{motes, star_dust, stars, water_glints, Out};
+use crate::scenes::{motes, star_dust, stars, water_glints};
 
 pub fn misty_mountains(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let g = (y + 0.5).clamp(0.0, 1.0);
@@ -15,7 +15,7 @@ pub fn misty_mountains(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         * ((y + 0.25).atan2(x - 0.3) * 12.0 + t * 0.4).sin().abs().powf(6.0);
     v += ray;
     col = mix3(col, [1.0, 0.88, 0.7], (ray * 1.5).min(1.0));
-    for i in 0..6 {
+    for i in 0..4 {
         let fi = i as f32;
         let ridge = -0.20
             + fi * 0.12
@@ -62,6 +62,10 @@ pub fn misty_mountains(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         v = v * 0.4 + 0.05;
         col = mix3(col, [0.08, 0.12, 0.10], 0.7);
     }
+    // lake reflection
+    let lr = water_glints(x, y, t, 0.0, 0.6, 71) * smoothstep(0.1, 0.5, y) * 0.15;
+    v = (v + lr).min(1.0);
+    col = mix3(col, [0.7, 0.8, 0.95], (lr * 0.5).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -125,6 +129,10 @@ pub fn willow_lake(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         let gl = water_glints(x, wy, t, 0.0, 0.5, 11) * (1.0 - wy * 1.3).max(0.0) * 0.4;
         v = (0.08 + rip * (0.4 + 0.6 * (1.0 - wy)) + refl + gl).min(1.0);
         col = mix3([0.03, 0.08, 0.08], [0.25, 0.48, 0.35], (rip + refl + gl).min(1.0));
+        // water lilies
+        let wl = star_dust(x, wy, t * 0.2, 8.0, 73) * 0.15 * (1.0 - wy * 1.2).max(0.0);
+        v = (v + wl).min(1.0);
+        col = mix3(col, [0.9, 0.7, 0.9], (wl * 0.4).min(1.0));
     }
     (v.min(1.0), col)
 }
@@ -132,7 +140,7 @@ pub fn willow_lake(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
 pub fn pastel_waves(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let mut v = 0.05;
     let mut col = [0.04, 0.05, 0.10];
-    for i in 0..12 {
+    for i in 0..8 {
         let fi = i as f32;
         let y0 = -0.42
             + fi * 0.085
@@ -161,6 +169,10 @@ pub fn pastel_waves(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let gl = water_glints(x, y, t, 0.0, 0.8, 19) * 0.3;
     v = (v + gl).min(1.0);
     col = mix3(col, [0.95, 0.9, 1.0], (gl * 0.5).min(1.0));
+    // bubbles
+    let bb = motes(x, y, t * 0.8, 14.0, 79) * 0.15;
+    v = (v + bb * 0.2).min(1.0);
+    col = mix3(col, [0.9, 0.95, 1.0], (bb * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -180,7 +192,7 @@ pub fn lantern_sky(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         v = 0.08;
         col = [0.02, 0.03, 0.06];
     }
-    for i in 0..20 {
+    for i in 0..10 {
         let fi = i as f32;
         let h = hash2i(i, 71);
         let h2 = hash2i(i, 97);
@@ -202,6 +214,10 @@ pub fn lantern_sky(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         v = (0.05 + refl + ripples).min(1.0);
         col = mix3([0.05, 0.06, 0.10], [0.9, 0.6, 0.25], (refl + ripples).min(1.0));
     }
+    // moon halo
+    let mh = glow(((x - 0.0).powi(2) + (y + 0.3).powi(2)).sqrt(), 0.4) * 0.12;
+    v = (v + mh).min(1.0);
+    col = mix3(col, [0.9, 0.95, 1.0], (mh * 0.6).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -232,7 +248,7 @@ pub fn firefly_meadow(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         v = (v + mm).min(1.0);
         col = mix3(col, [0.9, 0.95, 1.0], (mm * 0.6).min(1.0));
     }
-    for i in 0..24 {
+    for i in 0..10 {
         let fi = i as f32;
         let h = hash2i(i, 13);
         let h2 = hash2i(i, 29);
@@ -252,6 +268,10 @@ pub fn firefly_meadow(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         v = v * 0.6 + 0.04;
         col = mix3(col, [0.05, 0.10, 0.06], 0.5);
     }
+    // distant fog
+    let fog = smoothstep(0.2, 0.6, fbm2(x * 2.0, y * 3.0 + t * 0.05, 3)) * 0.15 * (0.5 - y).max(0.0);
+    v = (v + fog).min(1.0);
+    col = mix3(col, [0.7, 0.8, 0.9], (fog * 0.5).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -264,10 +284,11 @@ pub fn glacier_light(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     // ice cracks network
     let cracks = (fbm2(x * 7.0 + 4.0, y * 7.0 - t * 0.03, 4) * 2.0 - 1.0).abs();
     let crack_line = (1.0 - smoothstep(0.0, 0.08, cracks)) * ridge * 0.5;
-    let mut v = (0.10 + ridge * 0.55 + facets * 0.16 + ridge * sweep * 0.75 + crack_line * 0.4).min(1.0);
-    let mut col = mix3([0.10, 0.28, 0.48], [0.78, 0.96, 1.0], (ridge * 0.75 + sweep * ridge * 0.8).min(1.0));
-    let mut col = mix3(col, [0.05, 0.15, 0.30], (crack_line * 0.6).min(1.0));
+    let v = (0.10 + ridge * 0.55 + facets * 0.16 + ridge * sweep * 0.75 + crack_line * 0.4).min(1.0);
+    let col = mix3([0.10, 0.28, 0.48], [0.78, 0.96, 1.0], (ridge * 0.75 + sweep * ridge * 0.8).min(1.0));
+    let col = mix3(col, [0.05, 0.15, 0.30], (crack_line * 0.6).min(1.0));
     let sp = stars(x, y, t * 0.7, 24.0, 33) * (0.4 + 0.6 * ridge);
     let snow_glint = (x * 60.0 + y * 40.0 + t * 1.2).sin().abs().powf(10.0) * ridge * 0.3;
-    ((v + sp * 0.4 + snow_glint).min(1.0), mix3(col, [1.0, 1.0, 1.0], ((sp * 0.7) + snow_glint * 0.8).min(1.0)))
+    let ice = star_dust(x, y, t * 0.3, 20.0, 83) * ridge * 0.15;
+    ((v + sp * 0.4 + snow_glint + ice).min(1.0), mix3(mix3(col, [1.0, 1.0, 1.0], ((sp * 0.7) + snow_glint * 0.8).min(1.0)), [0.8, 0.95, 1.0], (ice * 0.4).min(1.0)))
 }
