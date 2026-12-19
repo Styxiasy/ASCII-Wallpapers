@@ -425,7 +425,7 @@ impl App {
             y += 54;
         }
         let tr = self.current_track().min(TRACKS.len() - 1);
-        let val = format!("{}", TRACKS[tr].name);
+        let val = TRACKS[tr].name.to_string();
         if let Some(d) = ui.cycler(x, y, w, "MUSIC TRACK", &val, C_ACCENT2) {
             let n = TRACKS.len() as i32;
             self.set.track_manual = ((tr as i32 + d).rem_euclid(n)) as usize;
@@ -446,7 +446,7 @@ impl App {
         } else {
             "Dreamy chill: pads, e-piano, bells"
         };
-        ui.text_clip(x, y, x + w, &mood_txt, C_FAINT);
+        ui.text_clip(x, y, x + w, mood_txt, C_FAINT);
         y += 20;
         // three-column mini mixer
         ui.card(x, y, w, 134, 10);
