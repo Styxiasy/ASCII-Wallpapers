@@ -1,7 +1,7 @@
 //! Calm scenes, part 5.
 
 use crate::mathx::*;
-use crate::scenes::{motes, star_dust, stars, water_glints, Out};
+use crate::scenes::{motes, star_dust, stars, water_glints};
 
 pub fn crystal_cave(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let mut v = 0.05;
@@ -55,6 +55,10 @@ pub fn crystal_cave(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let m = motes(x, y, t, 16.0, 9) * 0.35;
     v = (v + m * 0.25).min(1.0);
     col = mix3(col, [0.7, 0.85, 1.0], (m * 0.3).min(1.0));
+    // bats
+    let bt = star_dust(x, y, t * 0.8, 5.0, 111) * 0.12 * (0.3 - y).max(0.0);
+    v = (v + bt * 0.2).min(1.0);
+    col = mix3(col, [0.1, 0.1, 0.15], (bt * 0.4).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -123,6 +127,10 @@ pub fn midnight_city(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
             col = mix3(col, [0.9, 0.95, 1.0], k.min(1.0));
         }
     }
+    // streetlights
+    let sl = glow(x - 0.3, 0.15) * 0.12 * smoothstep(0.0, 0.4, y);
+    v = (v + sl).min(1.0);
+    col = mix3(col, [1.0, 0.85, 0.5], (sl * 0.6).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -183,6 +191,10 @@ pub fn campfire_glow(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         v = v * 0.5 + 0.03;
         col = mix3(col, [0.04, 0.06, 0.04], 0.5);
     }
+    // owl eyes
+    let oe = star_dust(x, y, t * 0.3, 2.0, 113) * 0.08 * (0.4 - y).max(0.0);
+    v = (v + oe * 0.3).min(1.0);
+    col = mix3(col, [1.0, 0.8, 0.2], (oe * 0.5).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -234,6 +246,10 @@ pub fn clockwork(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let m = motes(x, y, t, 14.0, 3) * 0.25;
     v = (v + m * 0.15).min(1.0);
     col = mix3(col, [0.9, 0.8, 0.5], (m * 0.2).min(1.0));
+    // sparks from gears
+    let sp = star_dust(x, y, t * 1.2, 12.0, 117) * 0.1;
+    v = (v + sp * 0.2).min(1.0);
+    col = mix3(col, [1.0, 0.9, 0.6], (sp * 0.4).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -331,5 +347,9 @@ pub fn koi_pond(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
             col = mix3(col, [0.7, 0.9, 0.95], k.min(1.0));
         }
     }
+    // dragonflies
+    let df = motes(x, y, t * 1.1, 6.0, 121) * 0.12 * (-y).max(0.0);
+    v = (v + df * 0.2).min(1.0);
+    col = mix3(col, [0.4, 0.8, 1.0], (df * 0.3).min(1.0));
     (v.min(1.0), col)
 }
