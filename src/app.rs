@@ -58,6 +58,7 @@ pub struct Settings {
     pub custom_invert: bool,
     pub custom_anim: bool,
     pub custom_mode: bool,
+    pub wallpaper_auto: bool,
     // ui
     pub tab: u8,
     pub list_scroll: i32,
@@ -74,7 +75,7 @@ impl Default for Settings {
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
             .or_else(|| std::env::current_dir().ok())
             .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| ".".to_string());
+            .unwrap_or_else(|_| ".".to_string());
         Self {
             scene: 0,
             ramp: 0,
@@ -106,6 +107,7 @@ impl Default for Settings {
             custom_invert: false,
             custom_anim: true,
             custom_mode: false,
+            wallpaper_auto: false,
             tab: 0,
             list_scroll: 0,
             img_scroll: 0,
@@ -258,6 +260,9 @@ pub struct App {
     pub active: bool,
     pub preview_w: usize,
     pub preview_h: usize,
+    pub wp_busy: bool,
+    pub wp_state: Option<Arc<std::sync::Mutex<Option<(String, bool)>>>>,
+    pub auto_wp_timer: f32,
 }
 
 impl App {
@@ -313,6 +318,9 @@ impl App {
             active: true,
             preview_w: 0,
             preview_h: 0,
+            wp_busy: false,
+            wp_state: None,
+            auto_wp_timer: 0.0,
             set,
         };
         // Prepare the image list lazily if a path is already stored.
@@ -332,6 +340,9 @@ impl App {
     pub fn dirty(&mut self) {
         self.dirty = true;
         self.save_timer = 1.5;
+        if self.set.wallpaper_auto {
+            self.auto_wp_timer = 1.5;
+        }
     }
 
     pub fn current_track(&self) -> usize {
@@ -390,7 +401,7 @@ impl App {
                 true
             }
             Err(e) => {
-                self.custom_status = format!("Error: {e}");
+                self.custom_status = format!("Image rejected: {e}");
                 self.set_status(&format!("Image rejected: {e}"), true);
                 false
             }
@@ -503,6 +514,33 @@ impl App {
                 }
                 self.export = None;
             }
+        }
+        // poll wallpaper job
+        if self.wp_busy {
+            let taken = if let Some(st) = &self.wp_state {
+                st.lock().ok().and_then(|mut g| g.take())
+            } else {
+                None
+            };
+            if let Some((msg, bad)) = taken {
+                self.set_status(&msg, bad);
+                self.wp_busy = false;
+                self.wp_state = None;
+            }
+        }
+        // auto follow scene
+        if self.set.wallpaper_auto {
+            if self.auto_wp_timer > 0.0 {
+                self.auto_wp_timer -= dt;
+                if self.auto_wp_timer <= 0.0 {
+                    self.auto_wp_timer = 0.0;
+                    if !self.wp_busy {
+                        self.start_wallpaper();
+                    }
+                }
+            }
+        } else {
+            self.auto_wp_timer = 0.0;
         }
         self.push_audio();
         let layout = layout(self.w, self.h);
@@ -677,6 +715,34 @@ impl App {
         self.export = Some(crate::export::spawn_export(job));
         self.set_status("Export started in the background...", false);
         self.dirty();
+    }
+
+    pub fn start_wallpaper(&mut self) {
+        if self.wp_busy {
+            return;
+        }
+        let scene = self.set.scene;
+        let custom = if self.set.custom_mode { self.custom.clone() } else { None };
+        let params = self.set.render_params();
+        let res_idx = self.set.res_idx;
+        let time = self.time;
+        let state = Arc::new(std::sync::Mutex::new(None));
+        self.wp_state = Some(state.clone());
+        self.wp_busy = true;
+        std::thread::Builder::new()
+            .name("ascii-wallpaper".into())
+            .spawn(move || {
+                let custom_ref = custom.as_ref().map(|a| a.as_ref());
+                let r = crate::wallpaper::render_and_apply(scene, custom_ref, &params, res_idx, time);
+                let (msg, bad) = match &r {
+                    Ok(p) => (format!("Wallpaper set: {}", p.display()), false),
+                    Err(e) => (format!("Wallpaper failed: {e}"), true),
+                };
+                if let Ok(mut g) = state.lock() {
+                    *g = Some((msg, bad));
+                }
+            })
+            .ok();
     }
 
     pub fn finish(&mut self) {
