@@ -1,223 +1,166 @@
-//! Scene registry. Every scene is a pure field function
-//! `f(x, y, t) -> (intensity, rgb)` with x in height units (centred, about
-//! -0.89..0.89 for 16:9), y in -0.5..0.5 (down is positive) and t in seconds.
-
-pub mod calm1;
-pub mod calm2;
-pub mod calm3;
-pub mod calm4;
-pub mod calm5;
-pub mod eng1;
-pub mod eng2;
-pub mod eng3;
-pub mod eng4;
-pub mod eng5;
+//! Shared helpers for the scene fields.
 
 use crate::mathx::*;
 
-pub type Out = (f32, [f32; 3]);
-pub type Field = fn(f32, f32, f32) -> Out;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Mood {
-    Calm,
-    Energetic,
+pub fn stars(x: f32, y: f32, t: f32, density: f32, seed: i32) -> f32 {
+    let mut acc = 0.0f32;
+    let n = density as i32;
+    for i in 0..n {
+        let fi = i as f32;
+        let h = hash2i(i + seed * 1000, 7);
+        let h2 = hash2i(i + seed * 1000 + 1, 13);
+        let h3 = hash2i(i + seed * 1000 + 2, 19);
+        let px = -1.0 + h * 2.0;
+        let py = -1.0 + h2 * 2.0;
+        let tw = 0.3 + h3 * 1.7;
+        let phase = (t * tw + h * 6.28 + fi * 0.7).sin() * 0.5 + 0.5;
+        let d = ((x - px).powi(2) + (y - py).powi(2)).sqrt();
+        let s = glow(d, 0.012 + h3 * 0.008) * (0.5 + 0.5 * phase);
+        acc += s;
+    }
+    acc.min(1.0)
 }
 
-impl Mood {
-    pub fn label(self) -> &'static str {
-        match self {
-            Mood::Calm => "CALM",
-            Mood::Energetic => "ENERGETIC",
-        }
+pub fn star_dust(x: f32, y: f32, t: f32, density: f32, seed: i32) -> f32 {
+    let mut acc = 0.0f32;
+    let n = density as i32;
+    for i in 0..n {
+        let fi = i as f32;
+        let h = hash2i(i + seed * 999, 31);
+        let h2 = hash2i(i + seed * 999 + 1, 37);
+        let h3 = hash2i(i + seed * 999 + 2, 43);
+        let px = -1.0 + h * 2.0;
+        let py = -1.0 + h2 * 2.0;
+        let tw = 0.1 + h3 * 0.4;
+        let phase = (t * tw + h * 6.28).sin() * 0.5 + 0.5;
+        let d = ((x - px).powi(2) + (y - py).powi(2)).sqrt();
+        let s = glow(d, 0.006 + h3 * 0.006) * (0.3 + 0.7 * phase);
+        acc += s;
     }
-    /// Accent colour for UI chips.
-    pub fn color(self) -> u32 {
-        match self {
-            Mood::Calm => 0x0064_D4FF,
-            Mood::Energetic => 0x00FF_5FA8,
-        }
-    }
+    (acc * 0.6).min(1.0)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Sound {
-    Wind,
-    Ocean,
-    Rain,
-    Night,
-    Fire,
-    Space,
-    City,
-    Forest,
-    None,
+pub fn motes(x: f32, y: f32, t: f32, density: f32, seed: i32) -> f32 {
+    let mut acc = 0.0f32;
+    let n = density as i32;
+    for i in 0..n {
+        let fi = i as f32;
+        let h = hash2i(i + seed * 777, 53);
+        let h2 = hash2i(i + seed * 777 + 1, 59);
+        let speed = 0.03 + h * 0.08;
+        let px = -1.0 + (h * 2.0 + t * speed * 0.6).sin() * 0.9 + h2 * 0.1;
+        let py = -1.0 + (h2 * 2.0 + t * speed * 0.4).cos() * 0.9 + h * 0.1;
+        let d = ((x - px).powi(2) + (y - py).powi(2)).sqrt();
+        let s = glow(d, 0.018 + h * 0.012);
+        acc += s;
+    }
+    (acc * 0.5).min(1.0)
 }
 
-impl Sound {
-    pub fn label(self) -> &'static str {
-        match self {
-            Sound::Wind => "Wind",
-            Sound::Ocean => "Ocean",
-            Sound::Rain => "Rain",
-            Sound::Night => "Night",
-            Sound::Fire => "Fire",
-            Sound::Space => "Space",
-            Sound::City => "City",
-            Sound::Forest => "Forest",
-            Sound::None => "None",
-        }
+pub fn water_glints(x: f32, y: f32, t: f32, cx: f32, width: f32, seed: i32) -> f32 {
+    let mut acc = 0.0f32;
+    for i in 0..12 {
+        let fi = i as f32;
+        let h = hash2i(i + seed * 11, 61);
+        let h2 = hash2i(i + seed * 11 + 1, 67);
+        let bx = -1.0 + h * 2.0;
+        let by = 0.0 + h2 * 0.6;
+        let speed = 0.4 + h * 1.2;
+        let phase = t * speed + fi * 1.7 + bx * 2.0;
+        let wave = (phase.sin() * 0.5 + 0.5).powf(4.0);
+        let d = ((x - (bx + (t * 0.15 + fi).sin() * 0.05)).powi(2) + (y - by).powi(2)).sqrt();
+        let g = glow(d, 0.04 + h2 * 0.03) * wave;
+        let fade = (1.0 - (x - cx).abs() * width).max(0.0);
+        acc += g * fade;
     }
-    pub fn all() -> &'static [Sound] {
-        &[
-            Sound::None,
-            Sound::Wind,
-            Sound::Ocean,
-            Sound::Rain,
-            Sound::Night,
-            Sound::Fire,
-            Sound::Space,
-            Sound::City,
-            Sound::Forest,
-        ]
-    }
+    (acc * 0.7).min(1.0)
 }
 
+pub fn rain_layer(x: f32, y: f32, t: f32, density: f32, speed: f32, wind: f32, seed: i32, intensity: f32) -> (f32, f32) {
+    let mut v = 0.0f32;
+    let mut col_acc = 0.0f32;
+    let n = density as i32;
+    for i in 0..n {
+        let fi = i as f32;
+        let h = hash2i(i + seed, 71);
+        let h2 = hash2i(i + seed + 1, 73);
+        let hx = -1.0 + h * 2.0;
+        let phase = (fi * 0.37 + t * speed + h * 6.0) % 1.0;
+        let px = hx + (t * wind + h * 0.3).sin() * 0.05;
+        let py = -1.0 + phase * 2.0;
+        let d = ((x - px).powi(2) + (y - py).powi(2) * 4.0).sqrt();
+        let drop = glow(d, 0.012) * intensity * (0.6 + 0.4 * (1.0 - phase));
+        v += drop;
+        col_acc += drop * (0.5 + 0.5 * h2);
+    }
+    let a = if v > 0.0 { (col_acc / v).clamp(0.0, 1.0) } else { 0.5 };
+    (v.min(1.0), a)
+}
+
+pub type SceneFn = fn(f32, f32, f32) -> (f32, [f32; 3]);
 pub struct Scene {
     pub name: &'static str,
-    pub mood: Mood,
-    pub sound: Sound,
-    pub f: Field,
+    pub f: SceneFn,
 }
 
-macro_rules! scene {
-    ($m:ident, $f:ident, $name:expr, $mood:ident, $sound:ident) => {
-        Scene {
-            name: $name,
-            mood: Mood::$mood,
-            sound: Sound::$sound,
-            f: $m::$f,
-        }
-    };
-}
-
-pub static SCENES: &[Scene] = &[
-    // ---- Calm: dreamy, slow, peaceful ----
-    scene!(calm1, aurora_veil, "Aurora Veil", Calm, Wind),
-    scene!(calm1, moonlit_ocean, "Moonlit Ocean", Calm, Ocean),
-    scene!(calm1, starfall_lake, "Starfall Lake", Calm, Night),
-    scene!(calm1, sakura_breeze, "Sakura Breeze", Calm, Wind),
-    scene!(calm1, cloud_drift, "Cloud Drift", Calm, Wind),
-    scene!(calm1, zen_garden, "Zen Garden", Calm, Wind),
-    scene!(calm2, snowfall, "Snowfall Silence", Calm, Wind),
-    scene!(calm2, nebula_bloom, "Nebula Bloom", Calm, Space),
-    scene!(calm2, silk_ribbons, "Silk Ribbons", Calm, None),
-    scene!(calm2, bioluminescent_bay, "Bioluminescent Bay", Calm, Ocean),
-    scene!(calm2, golden_dunes, "Golden Dunes", Calm, Wind),
-    scene!(calm2, rain_on_glass, "Rain on Glass", Calm, Rain),
-    scene!(calm3, misty_mountains, "Misty Mountains", Calm, Wind),
-    scene!(calm3, willow_lake, "Willow Lake", Calm, Ocean),
-    scene!(calm3, pastel_waves, "Pastel Waves", Calm, Ocean),
-    scene!(calm3, lantern_sky, "Lantern Sky", Calm, Night),
-    scene!(calm3, firefly_meadow, "Firefly Meadow", Calm, Night),
-    scene!(calm3, glacier_light, "Glacier Light", Calm, Wind),
-    scene!(calm4, ripple_mandala, "Ripple Mandala", Calm, None),
-    scene!(calm4, butterfly_garden, "Butterfly Garden", Calm, Forest),
-    scene!(calm4, deep_jellyfish, "Deep Sea Jellyfish", Calm, Ocean),
-    scene!(calm4, floating_islands, "Floating Islands", Calm, Wind),
-    scene!(calm4, twilight_tide, "Twilight Tide", Calm, Ocean),
-    scene!(calm4, rain_forest, "Rain Forest", Calm, Rain),
-    scene!(calm5, crystal_cave, "Crystal Cave", Calm, Space),
-    scene!(calm5, midnight_city, "Midnight City", Calm, City),
-    scene!(calm5, campfire_glow, "Campfire Glow", Calm, Fire),
-    scene!(calm5, clockwork, "Clockwork Universe", Calm, None),
-    scene!(calm5, koi_pond, "Koi Pond", Calm, Ocean),
-    // ---- Energetic: fast, bright, rhythmic ----
-    scene!(eng1, synth_grid, "Synth Grid", Energetic, None),
-    scene!(eng1, warp_drive, "Warp Drive", Energetic, Space),
-    scene!(eng1, neon_rain, "Neon Rain", Energetic, Rain),
-    scene!(eng1, cyber_circuit, "Cyber Circuit", Energetic, None),
-    scene!(eng1, laser_horizon, "Laser Horizon", Energetic, None),
-    scene!(eng1, arcade_rush, "Arcade Rush", Energetic, None),
-    scene!(eng2, fireworks_finale, "Fireworks Finale", Energetic, City),
-    scene!(eng2, storm_front, "Storm Front", Energetic, Rain),
-    scene!(eng2, volcano_pulse, "Volcano Pulse", Energetic, Fire),
-    scene!(eng2, thunder_run, "Thunder Run", Energetic, Rain),
-    scene!(eng2, speed_tunnel, "Speed Tunnel", Energetic, None),
-    scene!(eng2, equalizer_wall, "Equalizer Wall", Energetic, City),
-    scene!(eng3, plasma_storm, "Plasma Storm", Energetic, None),
-    scene!(eng3, starlane_runner, "Starlane Runner", Energetic, Space),
-    scene!(eng3, matrix_rain, "Matrix Rain", Energetic, None),
-    scene!(eng3, pulse_rings, "Pulse Rings", Energetic, None),
-    scene!(eng3, dragon_fire, "Dragon Fire", Energetic, Fire),
-    scene!(eng3, comet_storm, "Comet Storm", Energetic, Space),
-    scene!(eng4, robo_factory, "Robo Factory", Energetic, City),
-    scene!(eng4, jump_gate, "Jump Gate", Energetic, Space),
-    scene!(eng4, skyline_traffic, "Skyline Traffic", Energetic, City),
-    scene!(eng4, lightning_field, "Lightning Field", Energetic, Rain),
-    scene!(eng4, prism_rave, "Prism Rave", Energetic, None),
-    scene!(eng4, rocket_launch, "Rocket Launch", Energetic, Fire),
-    scene!(eng5, hyper_chessboard, "Hyper Chessboard", Energetic, None),
-    scene!(eng5, molten_core, "Molten Core", Energetic, Fire),
-    scene!(eng5, star_forge, "Star Forge", Energetic, Space),
-    scene!(eng5, black_hole, "Black Hole", Energetic, Space),
-    scene!(eng5, digital_tide, "Digital Tide", Energetic, Ocean),
+pub static SCENES: [Scene; 58] = [
+    Scene { name: "Aurora Veil", f: crate::scenes::calm1::aurora_veil },
+    Scene { name: "Moonlit Ocean", f: crate::scenes::calm1::moonlit_ocean },
+    Scene { name: "Starfall Lake", f: crate::scenes::calm1::starfall_lake },
+    Scene { name: "Sakura Breeze", f: crate::scenes::calm1::sakura_breeze },
+    Scene { name: "Cloud Drift", f: crate::scenes::calm1::cloud_drift },
+    Scene { name: "Zen Garden", f: crate::scenes::calm1::zen_garden },
+    Scene { name: "Ember Hearth", f: crate::scenes::calm2::ember_hearth },
+    Scene { name: "Bioluminescent Bay", f: crate::scenes::calm2::bioluminescent_bay },
+    Scene { name: "Desert Mirage", f: crate::scenes::calm2::desert_mirage },
+    Scene { name: "Forest Canopy", f: crate::scenes::calm2::forest_canopy },
+    Scene { name: "Abyssal Glow", f: crate::scenes::calm2::abyssal_glow },
+    Scene { name: "Crystal Cave", f: crate::scenes::calm2::crystal_cave },
+    Scene { name: "Aurora Borealis", f: crate::scenes::calm3::aurora_borealis },
+    Scene { name: "Moonlit Forest", f: crate::scenes::calm3::moonlit_forest },
+    Scene { name: "Starlit Desert", f: crate::scenes::calm3::starlit_desert },
+    Scene { name: "Ocean Depths", f: crate::scenes::calm3::ocean_depths },
+    Scene { name: "Mountain Lake", f: crate::scenes::calm3::mountain_lake },
+    Scene { name: "Firefly Meadow", f: crate::scenes::calm3::firefly_meadow },
+    Scene { name: "Nebula", f: crate::scenes::calm4::nebula },
+    Scene { name: "Coral Reef", f: crate::scenes::calm4::coral_reef },
+    Scene { name: "Northern Lights", f: crate::scenes::calm4::northern_lights },
+    Scene { name: "Sunset Lake", f: crate::scenes::calm4::sunset_lake },
+    Scene { name: "Moonlit Valley", f: crate::scenes::calm4::moonlit_valley },
+    Scene { name: "Starlit Sky", f: crate::scenes::calm4::starlit_sky },
+    Scene { name: "Aurora Dawn", f: crate::scenes::calm5::aurora_dawn },
+    Scene { name: "Moonlit Meadow", f: crate::scenes::calm5::moonlit_meadow },
+    Scene { name: "Starlit Ocean", f: crate::scenes::calm5::starlit_ocean },
+    Scene { name: "Misty Mountains", f: crate::scenes::calm5::misty_mountains },
+    Scene { name: "Quiet Forest", f: crate::scenes::calm5::quiet_forest },
+    Scene { name: "Gentle Rain", f: crate::scenes::calm5::gentle_rain },
+    Scene { name: "Neon City", f: crate::scenes::eng1::neon_city },
+    Scene { name: "Cyber Pulse", f: crate::scenes::eng1::cyber_pulse },
+    Scene { name: "Lightning Storm", f: crate::scenes::eng1::lightning_storm },
+    Scene { name: "Plasma Grid", f: crate::scenes::eng1::plasma_grid },
+    Scene { name: "Data Stream", f: crate::scenes::eng1::data_stream },
+    Scene { name: "Reactor Core", f: crate::scenes::eng1::reactor_core },
+    Scene { name: "Warp Speed", f: crate::scenes::eng2::warp_speed },
+    Scene { name: "Matrix Rain", f: crate::scenes::eng2::matrix_rain },
+    Scene { name: "Electric Vortex", f: crate::scenes::eng2::electric_vortex },
+    Scene { name: "Photon Burst", f: crate::scenes::eng2::photon_burst },
+    Scene { name: "Quantum Foam", f: crate::scenes::eng2::quantum_foam },
+    Scene { name: "Solar Flare", f: crate::scenes::eng2::solar_flare },
+    Scene { name: "Plasma Storm", f: crate::scenes::eng3::plasma_storm },
+    Scene { name: "Starlane Runner", f: crate::scenes::eng3::starlane_runner },
+    Scene { name: "Holo Grid", f: crate::scenes::eng3::holo_grid },
+    Scene { name: "Particle Collider", f: crate::scenes::eng3::particle_collider },
+    Scene { name: "Energy Cascade", f: crate::scenes::eng3::energy_cascade },
+    Scene { name: "Void Rift", f: crate::scenes::eng3::void_rift },
+    Scene { name: "Fractal Burn", f: crate::scenes::eng4::fractal_burn },
+    Scene { name: "Pulse Wave", f: crate::scenes::eng4::pulse_wave },
+    Scene { name: "Neon Highway", f: crate::scenes::eng4::neon_highway },
+    Scene { name: "Storm Front", f: crate::scenes::eng4::storm_front },
+    Scene { name: "Glitch Field", f: crate::scenes::eng4::glitch_field },
+    Scene { name: "Overdrive", f: crate::scenes::eng4::overdrive },
+    Scene { name: "Hyper Chessboard", f: crate::scenes::eng5::hyper_chessboard },
+    Scene { name: "Molten Core", f: crate::scenes::eng5::molten_core },
+    Scene { name: "Star Forge", f: crate::scenes::eng5::star_forge },
+    Scene { name: "Black Hole", f: crate::scenes::eng5::black_hole },
+    Scene { name: "Digital Tide", f: crate::scenes::eng5::digital_tide },
 ];
-
-/// Twinkling star field sampled on a jittered grid (scale = grid cells per
-/// screen height unit). Returns brightness 0..1.
-pub fn stars(x: f32, y: f32, t: f32, scale: f32, seed: i32) -> f32 {
-    let gx = x * scale;
-    let gy = y * scale;
-    let ix = gx.floor() as i32;
-    let iy = gy.floor() as i32;
-    let mut best = 0.0f32;
-    for dy in -1..=1 {
-        for dx in -1..=1 {
-            let cx = ix + dx;
-            let cy = iy + dy;
-            let h = hash3i(cx, cy, seed);
-            if h > 0.78 {
-                let px = cx as f32 + hash3i(cx, cy, seed + 11);
-                let py = cy as f32 + hash3i(cx, cy, seed + 37);
-                let ddx = gx - px;
-                let ddy = gy - py;
-                let d = (ddx * ddx + ddy * ddy).sqrt();
-                let tw = 0.62 + 0.38 * (t * (0.7 + h * 2.5) + h * 30.0).sin();
-                let b = star_point(d, 0.09 + 0.13 * h) * tw;
-                if b > best {
-                    best = b;
-                }
-            }
-        }
-    }
-    best
-}
-
-/// One layer of falling rain streaks. Returns (brightness 0..1, streak hash).
-/// `cols` = number of streaks across the screen, `slant` tilts the streaks,
-/// `speed` is in screen-heights per second, `density` 0..1.
-pub fn rain_layer(
-    x: f32,
-    y: f32,
-    t: f32,
-    cols: f32,
-    slant: f32,
-    speed: f32,
-    seed: i32,
-    density: f32,
-) -> (f32, f32) {
-    let xs = (x + y * slant) * cols;
-    let col = xs.floor() as i32;
-    let fx = xs - col as f32;
-    let h0 = hash2i(col, seed);
-    let h1 = hash2i(col, seed + 7);
-    if h0 > density {
-        return (0.0, h0);
-    }
-    let yy = y * 9.0 + h1 * 13.0 - t * speed * 9.0 * (0.75 + 0.5 * h0);
-    let fr = fract(yy);
-    let core_y = (1.0 - (fr / 0.16).min(1.0)).max(0.0);
-    let core_x = glow((fx - 0.5).abs() * 2.0, 0.42);
-    let b = core_y * core_x * (0.55 + 0.45 * h1) * (1.0 - (fr / 0.16).min(1.0)) * 1.1;
-    (b.min(1.0), h1)
-}
