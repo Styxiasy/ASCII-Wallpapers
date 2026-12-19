@@ -7,6 +7,7 @@
 //!   ascii-wallpapers --contact-sheet out.png
 //!   ascii-wallpapers --render <scene> out.png [width] [height] [time]
 //!   ascii-wallpapers --ui <tab> out.png
+//!   ascii-wallpapers --image-to-ascii <input> [output] [width] [height]
 //!   ascii-wallpapers --video-to-ascii <input> <output_dir> [width] [height] [fps]
 
 #![forbid(unsafe_code)]
