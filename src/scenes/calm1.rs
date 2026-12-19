@@ -6,7 +6,7 @@ use crate::scenes::{motes, star_dust, stars, water_glints, Out};
 pub fn aurora_veil(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.0;
     let mut col = [0.02, 0.04, 0.10];
-    for i in 0..6 {
+    for i in 0..3 {
         let fi = i as f32;
         let base = -0.30 + fi * 0.09 + 0.06 * (x * 1.8 + t * 0.22 + fi * 1.9).sin();
         let width = 0.085 + 0.035 * (x * 2.7 - t * 0.33 + fi * 1.3).sin();
@@ -38,6 +38,14 @@ pub fn aurora_veil(x: f32, y: f32, t: f32) -> Out {
     let m = motes(x, y, t, 14.0, 5) * (0.3 - y).max(0.0) * 3.0;
     v = (v + m * 0.3).min(1.0);
     col = mix3(col, [0.9, 0.95, 1.0], (m * 0.4).min(1.0));
+    // aurora sparkles
+    let sp = star_dust(x, y, t * 1.3, 46.0, 19) * (0.2 - y).max(0.0) * 4.0;
+    v = (v + sp * 0.25).min(1.0);
+    col = mix3(col, [0.95, 1.0, 0.9], (sp * 0.35).min(1.0));
+    // distant snow
+    let sn = motes(x, y, t * 0.6, 22.0, 29) * (0.5 - y).max(0.0) * 1.8;
+    v = (v + sn * 0.15).min(1.0);
+    col = mix3(col, [0.9, 0.95, 1.0], (sn * 0.2).min(1.0));
     (v, col)
 }
 
@@ -56,21 +64,29 @@ pub fn moonlit_ocean(x: f32, y: f32, t: f32) -> Out {
         c = mix3(c, [0.96, 0.97, 1.0], moon);
         c = mix3(c, [0.25, 0.30, 0.42], wisp);
         let st = star_dust(x, y, t, 28.0, 11) * (0.6 - y).max(0.0) * 1.6;
-        let mut v = (0.08 + g * 0.16 + halo + moon * 0.95 + glow((y - hz).abs(), 0.035) * 0.25 + st * 0.5).min(1.0);
-        let mut col = mix3(c, [0.8, 0.9, 1.0], (st * 0.5).min(1.0));
-        (v, col)
+        let v = (0.08 + g * 0.16 + halo + moon * 0.95 + glow((y - hz).abs(), 0.035) * 0.25 + st * 0.5).min(1.0);
+        let col = mix3(c, [0.8, 0.9, 1.0], (st * 0.5).min(1.0));
+        // plankton glow
+        let pl = motes(x, y, t * 0.4, 18.0, 31) * (0.5 - y).max(0.0) * 2.0;
+        let vv = (v + pl * 0.12).min(1.0);
+        let cc = mix3(col, [0.3, 0.9, 0.7], (pl * 0.25).min(1.0));
+        (vv, cc)
     } else {
         let wy = y - hz;
         let wob = (wy * 24.0 - t * 1.6 + (x * 8.0 + t * 0.4).sin() * 0.8).sin();
         let crest = wob.max(0.0).powf(3.0);
         let column = glow((x - mx).abs() * (1.0 + wy * 2.6), 0.10 + wy * 0.22);
         let refl = column * (0.55 + 0.45 * (wob * 3.0 + t * 2.0).sin());
-        let glints = water_glints(x, wy, t, mx, 0.18, 7) * (1.0 - wy * 1.4).max(0.0) * 0.6;
+        let glints = water_glints(x, wy, t, mx, 0.18, 4) * (1.0 - wy * 1.4).max(0.0) * 0.6;
         let foam = (wy * 18.0 - t * 2.4).sin().max(0.0).powf(5.0) * glow(wy, 0.06) * 0.4;
-        let mut v = (0.06 + wy * 0.10 + crest * 0.42 + refl * 0.95 + glints + foam).min(1.0);
+        let v = (0.06 + wy * 0.10 + crest * 0.42 + refl * 0.95 + glints + foam).min(1.0);
         let c = mix3([0.03, 0.08, 0.18], [0.45, 0.65, 0.85], (crest * 0.7 + refl).min(1.0));
-        let mut col = mix3(mix3(c, [0.95, 0.97, 1.0], refl.min(1.0) * 0.7), [0.95, 0.98, 1.0], (glints + foam).min(1.0) * 0.7);
-        (v, col)
+        let col = mix3(mix3(c, [0.95, 0.97, 1.0], refl.min(1.0) * 0.7), [0.95, 0.98, 1.0], (glints + foam).min(1.0) * 0.7);
+        // distant clouds
+        let cl = star_dust(x, y, t * 0.15, 12.0, 37) * (-y).max(0.0) * 1.4;
+        let vv = (v + cl * 0.1).min(1.0);
+        let cc = mix3(col, [0.7, 0.8, 0.95], (cl * 0.2).min(1.0));
+        (vv, cc)
     }
 }
 
@@ -113,6 +129,10 @@ pub fn starfall_lake(x: f32, y: f32, t: f32) -> Out {
         let dust = star_dust(x, y, t, 30.0, 17) * (0.45 - y).max(0.0) * 2.0;
         v = (v + dust * 0.45).min(1.0);
         col = mix3(col, [0.7, 0.85, 1.0], (dust * 0.5).min(1.0));
+        // fireflies
+        let ff = motes(x, y, t * 1.2, 12.0, 41) * (0.4 - y).max(0.0) * 2.5;
+        v = (v + ff * 0.2).min(1.0);
+        col = mix3(col, [0.9, 1.0, 0.6], (ff * 0.3).min(1.0));
     } else {
         let wy = y - hz;
         let sh = (wy * 60.0 - t * 2.0).sin() * 0.5 + 0.5;
@@ -131,6 +151,10 @@ pub fn starfall_lake(x: f32, y: f32, t: f32) -> Out {
         };
         v = (0.05 + st2 * 0.5 * (0.4 + 0.6 * sh) + rip + glow(wy, 0.03) * 0.25 + glints + ripple).min(1.0);
         col = mix3([0.03, 0.07, 0.15], [0.6, 0.8, 1.0], (st2 * 0.6 + 0.12 + rip + glints * 0.6).min(1.0));
+        // mist
+        let mist = fbm2(x * 4.0 + t * 0.05, wy * 6.0, 3) * 0.5 + 0.5;
+        v = (v + mist * 0.08).min(1.0);
+        col = mix3(col, [0.5, 0.7, 0.9], mist * 0.15);
     }
     (v, col)
 }
@@ -162,9 +186,9 @@ pub fn sakura_breeze(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, [1.0, 0.62, 0.78], k.min(1.0));
         }
     }
-    for layer in 0..2 {
+    for layer in 0..1 {
         let fl = layer as f32;
-        let count = 18usize;
+        let count = 10usize;
         for i in 0..count {
             let fi = i as f32;
             let h = hash2i(i as i32 + layer * 100, 77);
@@ -193,6 +217,14 @@ pub fn sakura_breeze(x: f32, y: f32, t: f32) -> Out {
     let m = motes(x, y, t, 10.0, 13) * 0.4;
     v = (v + m * 0.25).min(1.0);
     col = mix3(col, [1.0, 0.85, 0.9], (m * 0.3).min(1.0));
+    // petal shadows
+    let sh = star_dust(x, y, t * 0.2, 20.0, 43) * 0.3;
+    v = (v + sh * 0.1).min(1.0);
+    col = mix3(col, [0.5, 0.3, 0.4], (sh * 0.2).min(1.0));
+    // grass
+    let gr = (0.5 + 0.5 * (x * 60.0 + y * 4.0).sin()) * smoothstep(0.6, 1.0, (y + 0.5) * 0.5);
+    v = (v + gr * 0.05).min(1.0);
+    col = mix3(col, [0.2, 0.35, 0.15], gr * 0.15);
     (v.min(1.0), col)
 }
 
@@ -230,6 +262,14 @@ pub fn cloud_drift(x: f32, y: f32, t: f32) -> Out {
         v = v * 0.3 + 0.05;
         col = mix3(col, [0.12, 0.10, 0.18], 0.7);
     }
+    // sunbeams
+    let sb = glow(((x - 0.45).powi(2) + (y - 0.02).powi(2)).sqrt(), 0.6) * (0.5 + 0.5 * (t * 0.2).sin()) * 0.12;
+    v = (v + sb).min(1.0);
+    col = mix3(col, [1.0, 0.9, 0.7], (sb * 2.0).min(1.0));
+    // birds
+    let bd = motes(x, y, t * 0.8, 6.0, 51) * (-y).max(0.0) * 1.5;
+    v = (v + bd * 0.2).min(1.0);
+    col = mix3(col, [0.15, 0.12, 0.18], (bd * 0.4).min(1.0));
     (v, col)
 }
 
@@ -284,5 +324,13 @@ pub fn zen_garden(x: f32, y: f32, t: f32) -> Out {
     let sun = glow(((x + 0.7).powi(2) + (y + 0.35).powi(2)).sqrt(), 0.55) * 0.18;
     v = (v + sun).min(1.0);
     col = mix3(col, [1.0, 0.92, 0.65], (sun * 1.2).min(1.0));
+    // koi ripples
+    let kr = water_glints(x, y, t * 0.8, 0.0, 0.3, 61) * 0.3;
+    v = (v + kr * 0.15).min(1.0);
+    col = mix3(col, [1.0, 0.6, 0.3], (kr * 0.3).min(1.0));
+    // moss
+    let ms = star_dust(x, y, t * 0.3, 28.0, 67) * 0.2;
+    v = (v + ms * 0.1).min(1.0);
+    col = mix3(col, [0.2, 0.4, 0.15], (ms * 0.25).min(1.0));
     (v, col)
 }
