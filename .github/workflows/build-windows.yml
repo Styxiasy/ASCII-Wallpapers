@@ -134,6 +134,7 @@ jobs:
             - 58 animated ASCII wallpapers (29 calm, 29 energetic)
             - Generated music tracks and scene ambience with a mixer
             - Own image to ASCII studio
+            - Set as wallpaper from the app, with auto-follow scene mode
             - Video export: AVI (built-in) and MP4 (needs ffmpeg)
 
             Verify the download against `SHA256SUMS.txt`.
