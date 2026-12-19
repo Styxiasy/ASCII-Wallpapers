@@ -914,17 +914,6 @@ pub fn run() -> Result<(), String> {
     )
     .map_err(|e| format!("Cannot create window: {e}"))?;
 
-    let mut window = Window::new(
-        "ASCII Wallpapers",
-        INIT_W,
-        INIT_H,
-        WindowOptions {
-            resize: true,
-            ..WindowOptions::default()
-        },
-    )
-    .map_err(|e| format!("Cannot create window: {e}"))?;
-
     let mut app = App::init();
     let mut last = Instant::now();
     let mut last_fb_update = Instant::now();
@@ -954,7 +943,6 @@ pub fn run() -> Result<(), String> {
         if app.set.eco && !app.active {
             cap = 5;
         }
-        let target = std::time::Duration::from_secs_f32(1.0 / cap as f32);
         let target = std::time::Duration::from_secs_f32(1.0 / cap as f32);
         let elapsed = last_fb_update.elapsed();
         if elapsed < target {
