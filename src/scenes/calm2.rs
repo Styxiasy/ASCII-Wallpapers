@@ -1,15 +1,15 @@
 //! Calm scenes, part 2.
 
 use crate::mathx::*;
-use crate::scenes::{stars, Out};
+use crate::scenes::{motes, star_dust, stars, water_glints, Out};
 
 pub fn snowfall(x: f32, y: f32, t: f32) -> Out {
     let g = (y + 0.5).clamp(0.0, 1.0);
     let mut v = 0.10 + 0.10 * g;
     let mut col = mix3([0.05, 0.08, 0.16], [0.12, 0.18, 0.30], g);
-    for layer in 0..3 {
+    for layer in 0..4 {
         let fl = layer as f32;
-        let scale = 5.0 + fl * 4.0;
+        let scale = 5.0 + fl * 3.5;
         let speed = 0.35 + fl * 0.30;
         let gx = (x + 0.25 * (y * 3.0 + t * 0.2 + fl)) * scale;
         let gy = y * scale * 0.9 - t * speed * scale * 0.22;
@@ -28,9 +28,45 @@ pub fn snowfall(x: f32, y: f32, t: f32) -> Out {
             }
         }
     }
+    // a few large near flakes
+    for i in 0..6 {
+        let fi = i as f32;
+        let h = hash2i(i, 91);
+        let gx = x * 4.0 + 0.5 * (t * 0.3 + fi).sin();
+        let gy = y * 4.0 - t * 0.5 - fi * 0.7;
+        let ix = gx.floor() as i32;
+        let iy = gy.floor() as i32;
+        let px = ix as f32 + hash2i(ix, iy + 3);
+        let py = iy as f32 + hash2i(ix + 2, iy);
+        let d = ((gx - px).powi(2) + (gy - py).powi(2)).sqrt();
+        let k = star_point(d, 0.22 + 0.12 * h) * 0.7 * (0.5 + 0.5 * (t * 1.2 + fi).sin().abs());
+        if k > 0.0 {
+            v += k;
+            col = mix3(col, [0.95, 0.98, 1.0], k.min(1.0));
+        }
+    }
     let floor_ = smoothstep(0.28, 0.5, y + 0.02 * (x * 9.0 + t * 0.3).sin());
     v = (v + floor_ * 0.18).min(1.0);
     col = mix3(col, [0.35, 0.42, 0.55], floor_ * 0.5);
+    // distant pine silhouette on the horizon with snow caps
+    let tree_line = 0.30 + 0.04 * (x * 6.0).sin();
+    if y > tree_line {
+        v = v * 0.5 + 0.06;
+        col = mix3(col, [0.08, 0.12, 0.18], 0.7);
+        let peak = (x * 11.0).sin().abs();
+        if y < tree_line + 0.04 * peak + 0.02 && peak > 0.6 {
+            v += 0.18;
+            col = mix3(col, [0.85, 0.92, 1.0], 0.6);
+        }
+    }
+    // faint stars in upper sky
+    let st = star_dust(x, y, t, 22.0, 3) * (0.2 - y).max(0.0) * 5.0;
+    v = (v + st * 0.3).min(1.0);
+    col = mix3(col, [0.7, 0.8, 1.0], (st * 0.4).min(1.0));
+    // falling sparkles / ice crystals
+    let crystal = (x * 60.0 + y * 40.0 - t * 4.0).sin().abs().powf(10.0) * (0.5 - y).max(0.0) * 2.0 * 0.25;
+    v = (v + crystal).min(1.0);
+    col = mix3(col, [0.9, 0.95, 1.0], (crystal * 0.7).min(1.0));
     (v, col)
 }
 
@@ -41,41 +77,68 @@ pub fn nebula_bloom(x: f32, y: f32, t: f32) -> Out {
     let r = (rx * rx + ry * ry).sqrt();
     let w1 = fbm2(rx * 1.8 + 2.0, ry * 1.8 + t * 0.02, 5);
     let w2 = fbm2(rx * 2.6 - t * 0.03, ry * 2.6 + 5.0, 4);
+    let w3 = fbm2(rx * 4.0 + 7.0, ry * 4.0 - t * 0.04, 3) * 0.5 + 0.5;
     let n = (w1 * 0.7 + w2 * 0.3 + 0.15).max(0.0);
     let bloom = smoothstep(0.0, 0.75, n) * (1.0 - smoothstep(0.15, 0.95, r) * 0.75);
     let core = glow(r, 0.35) * 0.5;
+    let fil = (1.0 - (fbm2(rx * 6.0 + 1.0, ry * 6.0 - t * 0.05, 4) * 2.0).abs()).max(0.0).powf(4.0) * 0.35;
     let hue = 0.62 + 0.25 * w2 + 0.10 * (rx * 1.5 + t * 0.05);
     let c1 = hsv(hue, 0.72, 1.0);
     let c2 = hsv(hue + 0.35, 0.85, 1.0);
-    let col = mix3(c2, c1, clamp01(w1 + 0.4));
+    let mut col = mix3(c2, c1, clamp01(w1 + 0.4));
     let st = stars(rx, ry, t, 26.0, 13);
-    let v = (0.04 + bloom * 0.62 + core * (0.5 + 0.5 * n) + st * 0.9).min(1.0);
-    let col = mix3(col, [0.95, 0.97, 1.0], (st * 0.9).min(1.0));
+    let dust = star_dust(rx, ry, t, 40.0, 21) * 0.6;
+    let mut v = (0.04 + bloom * 0.62 + core * (0.5 + 0.5 * n) + fil + st * 0.9 + dust * 0.4).min(1.0);
+    let mut col = mix3(mix3(col, [0.95, 0.97, 1.0], (st * 0.9).min(1.0)), [0.85, 0.75, 1.0], (fil * 0.6).min(1.0));
+    // second nebula cloud layer (deeper)
+    let n4 = fbm2(rx * 1.2 + 9.0, ry * 1.2 - t * 0.015, 4) * 0.5 + 0.5;
+    let bloom2 = smoothstep(0.2, 0.7, n4) * (1.0 - smoothstep(0.1, 0.85, r)) * 0.4;
+    let mut v = (v + bloom2).min(1.0);
+    let mut col = mix3(col, hsv(hue + 0.5, 0.6, 1.0), (bloom2 * 0.6).min(1.0));
+    // motes
+    let m = motes(rx, ry, t, 12.0, 31) * 0.3;
+    let mut v = (v + m * 0.15).min(1.0);
+    let mut col = mix3(col, [0.9, 0.85, 1.0], (m * 0.2).min(1.0));
     (v, col)
 }
 
 pub fn silk_ribbons(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.04;
     let mut col = [0.03, 0.03, 0.07];
-    for i in 0..6 {
+    for i in 0..9 {
         let fi = i as f32;
         let y0 = -0.30
-            + fi * 0.115
+            + fi * 0.085
             + 0.09 * (x * 1.7 + t * 0.33 + fi * 1.3).sin()
             + 0.035 * (x * 4.2 - t * 0.5 + fi).sin();
         let thick = 0.020 + 0.016 * (x * 3.0 + t * 0.4 + fi).sin().abs();
         let d = (y - y0).abs();
         let k = glow(d, thick * 3.2) * 0.85 + glow(d, thick) * 0.6;
+        let sheen = glow((y - (y0 - thick * 0.4)).abs(), thick * 0.6) * 0.35;
         let c = pal(
-            fi / 6.0 + x * 0.25 + t * 0.04,
+            fi / 9.0 + x * 0.25 + t * 0.04,
             [0.55, 0.5, 0.55],
             [0.45, 0.4, 0.45],
             [1.0, 1.0, 1.0],
             [0.05, 0.30, 0.62],
         );
-        v += k * (0.55 + 0.45 * (x * 2.0 - t * 0.3 + fi).sin().abs());
+        v += k * (0.55 + 0.45 * (x * 2.0 - t * 0.3 + fi).sin().abs()) + sheen * 0.4;
         col = mix3(col, c, (k * 1.2).min(1.0));
+        let sp = if (x * 28.0 + fi * 3.0).sin().abs() > 0.92 && d < thick * 1.5 {
+            (1.0 - d / (thick * 1.5)) * 0.4 * (0.5 + 0.5 * (t * 2.5 + fi * 4.0).sin().abs())
+        } else {
+            0.0
+        };
+        v += sp;
+        col = mix3(col, [1.0, 0.95, 1.0], sp.min(1.0));
     }
+    let m = motes(x, y, t, 12.0, 7) * 0.35;
+    v = (v + m * 0.2).min(1.0);
+    col = mix3(col, [0.9, 0.85, 1.0], (m * 0.25).min(1.0));
+    // soft backdrop glow
+    let back = glow(y.abs(), 0.4) * 0.12 * (0.6 + 0.4 * (x * 3.0 + t * 0.2).sin().abs());
+    v = (v + back).min(1.0);
+    col = mix3(col, [0.5, 0.4, 0.8], (back * 0.5).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -85,13 +148,14 @@ pub fn bioluminescent_bay(x: f32, y: f32, t: f32) -> Out {
     let mut col;
     if y < hz {
         let st = stars(x, y, t, 18.0, 41) * 0.5;
-        v = 0.05 + st;
-        col = mix3([0.02, 0.05, 0.10], [0.7, 0.85, 1.0], st.min(1.0));
+        let dust = star_dust(x, y, t, 32.0, 5) * 0.4;
+        v = 0.05 + st + dust;
+        col = mix3([0.02, 0.05, 0.10], [0.7, 0.85, 1.0], (st + dust).min(1.0));
     } else {
         let wy = y - hz;
         v = 0.09 + 0.06 * (1.0 - wy);
         col = [0.02, 0.05, 0.10];
-        for i in 0..7 {
+        for i in 0..12 {
             let fi = i as f32;
             let h = hash2i(i, 9);
             let cx = (h * 1.8 - 0.9) + 0.35 * (t * 0.13 + fi * 1.7).sin();
@@ -106,6 +170,18 @@ pub fn bioluminescent_bay(x: f32, y: f32, t: f32) -> Out {
         let arc = ((x * 9.0 + t * 0.5).sin() * (y * 26.0 - t * 1.3).sin()).max(0.0).powf(4.0);
         v += arc * 0.30;
         col = mix3(col, [0.20, 0.75, 0.70], (arc * 0.8).min(1.0));
+        let gl = water_glints(x, wy, t, 0.0, 0.6, 31) * (1.0 - wy * 1.2).max(0.0) * 0.5;
+        v += gl;
+        col = mix3(col, [0.4, 1.0, 0.85], (gl * 0.7).min(1.0));
+        let crest = ((wy * 26.0 - t * 1.8).sin() * 0.5 + 0.5).powf(6.0) * 0.25;
+        v += crest;
+        col = mix3(col, [0.5, 0.9, 0.85], crest.min(1.0));
+        // distant mangrove silhouette
+        let mang = if y > 0.38 { 0.15 + 0.1 * (x * 8.0).sin().abs() } else { 0.0 };
+        if mang > 0.0 {
+            v = v * 0.5 + 0.04;
+            col = mix3(col, [0.02, 0.10, 0.08], mang.min(1.0));
+        }
     }
     (v.min(1.0), col)
 }
@@ -115,18 +191,21 @@ pub fn golden_dunes(x: f32, y: f32, t: f32) -> Out {
     let sky = mix3([0.35, 0.16, 0.10], [0.98, 0.70, 0.35], g);
     let sun_d = ((x + 0.38).powi(2) + (y + 0.16).powi(2)).sqrt();
     let sun = smoothstep(0.10, 0.085, sun_d) + glow(sun_d, 0.42) * 0.45;
-    let mut v = (0.14 + sun * 0.75).min(1.0);
+    let halo = glow(sun_d, 0.75) * 0.22 * (0.7 + 0.3 * (t * 0.5).sin());
+    let mut v = (0.14 + sun * 0.75 + halo).min(1.0);
     let mut col = mix3(sky, [1.0, 0.86, 0.55], (sun * 0.85).min(1.0));
-    for i in 0..3 {
+    col = mix3(col, [1.0, 0.75, 0.4], (halo * 0.6).min(1.0));
+    for i in 0..5 {
         let fi = i as f32;
         let ridge = 0.10
-            + fi * 0.13
+            + fi * 0.09
             + 0.07 * (x * (1.6 + fi * 0.5) + t * 0.12 * (1.0 + fi) + fi * 2.1).sin()
             + 0.035 * (x * (4.0 + fi) - t * 0.2 + fi).sin();
         if y > ridge {
-            let depth = ((y - ridge) / (0.55 - fi * 0.1)).clamp(0.0, 1.0);
+            let depth = ((y - ridge) / (0.55 - fi * 0.08)).clamp(0.0, 1.0);
             let sand = 0.22 + 0.30 * (1.0 - depth) + 0.12 * noise2(x * 16.0 + t * 0.2, y * 40.0);
-            v = (0.16 + sand * (0.9 - fi * 0.16)).min(1.0);
+            let ripples = ((x * 38.0 + y * 12.0 - t * 0.4).sin() * 0.5 + 0.5).powf(4.0) * (1.0 - depth) * 0.18;
+            v = (0.16 + sand * (0.9 - fi * 0.14) + ripples).min(1.0);
             col = mix3([0.55, 0.30, 0.16], [0.98, 0.72, 0.36], ((1.0 - depth) * (0.85 - fi * 0.2)).max(0.0));
             let hi = glow(y - ridge, 0.028) * 0.5;
             v = (v + hi * 0.25).min(1.0);
@@ -136,13 +215,29 @@ pub fn golden_dunes(x: f32, y: f32, t: f32) -> Out {
     let ws = ((x * 6.0 + y * 22.0 - t * 1.6).sin() * 0.5 + 0.5).powf(12.0) * smoothstep(0.0, 0.3, y) * 0.22;
     v = (v + ws).min(1.0);
     col = mix3(col, [1.0, 0.95, 0.8], ws.min(1.0));
+    for i in 0..4 {
+        let fi = i as f32;
+        let bx = -0.7 + fi * 0.45 + 0.1 * (t * 0.05 + fi).sin();
+        let by = -0.42 + 0.04 * (fi * 0.6);
+        let dx = x - bx;
+        let dy = y - by;
+        let bird = glow((dx.abs() - 0.004).max(0.0), 0.016) * glow(dy.abs(), 0.010) * 0.6;
+        if bird > 0.0 {
+            v = (v + bird * 0.25).min(1.0);
+            col = mix3(col, [0.12, 0.10, 0.14], bird.min(1.0));
+        }
+    }
+    // distant oasis shimmer
+    let oasis = smoothstep(0.2, 0.4, (x * 1.5 + t * 0.1).sin().abs()) * smoothstep(0.4, 0.55, y) * 0.12;
+    v = (v + oasis).min(1.0);
+    col = mix3(col, [0.3, 0.5, 0.4], (oasis * 0.6).min(1.0));
     (v, col)
 }
 
 pub fn rain_on_glass(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.07;
     let mut col = [0.04, 0.06, 0.12];
-    for i in 0..9 {
+    for i in 0..12 {
         let fi = i as f32;
         let h = hash2i(i, 5);
         let h2 = hash2i(i, 23);
@@ -150,7 +245,7 @@ pub fn rain_on_glass(x: f32, y: f32, t: f32) -> Out {
         let by = h2 * 0.8 - 0.35 + 0.02 * (t * 0.2 + fi).sin();
         let d = ((x - bx).powi(2) + (y - by).powi(2)).sqrt();
         let c = hsv(0.5 + h2 * 0.4, 0.6, 1.0);
-        let k = glow(d, 0.16 + 0.08 * h) * 0.22;
+        let k = glow(d, 0.16 + 0.08 * h) * 0.22 * (0.6 + 0.4 * (t * 0.7 + fi).sin().abs());
         v += k;
         col = mix3(col, c, k.min(1.0));
     }
@@ -187,5 +282,33 @@ pub fn rain_on_glass(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, [0.72, 0.88, 1.0], (k.min(1.0)) * 0.8);
         }
     }
+    let mist = smoothstep(0.15, 0.45, y) * 0.15 * (0.6 + 0.4 * (x * 12.0 + t * 0.3).sin().abs());
+    v += mist;
+    col = mix3(col, [0.5, 0.6, 0.75], (mist * 0.6).min(1.0));
+    let scale2 = 22.0f32;
+    let ix2 = (x * scale2).floor() as i32;
+    let iy2 = ((y + 0.5) * scale2 * 1.1).floor() as i32;
+    for dy in 0..1 {
+        let cy = iy2 - dy;
+        let h = hash2i(ix2 + 7, cy + 31);
+        if h < 0.72 {
+            continue;
+        }
+        let px = (ix2 as f32 + 0.3 + 0.4 * hash2i(ix2, cy)) / scale2;
+        let frac = hash2i(ix2, cy + 9);
+        let dy0 = -0.5 + (cy as f32 + frac) / (scale2 * 1.1);
+        let dx = x - px;
+        let ddy = y - dy0;
+        let lens = (1.0 - (dx * dx * 4000.0 + ddy * ddy * 9000.0)).max(0.0).powf(0.7);
+        let k = lens * 0.5;
+        if k > 0.0 {
+            v += k;
+            col = mix3(col, [0.6, 0.8, 1.0], (k * 0.7).min(1.0));
+        }
+    }
+    // streetlight reflection on the glass
+    let street = glow(x - 0.3, 0.25) * 0.18 * (0.5 + 0.5 * (t * 0.4).sin()) * smoothstep(0.5, 0.2, y);
+    v = (v + street).min(1.0);
+    col = mix3(col, [1.0, 0.85, 0.5], (street * 0.6).min(1.0));
     (v.min(1.0), col)
 }
