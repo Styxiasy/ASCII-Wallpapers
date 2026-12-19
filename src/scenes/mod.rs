@@ -8,6 +8,7 @@ pub mod calm3;
 pub mod calm4;
 pub mod calm5;
 pub mod eng1;
+pub mod eng1b;
 pub mod eng2;
 pub mod eng3;
 pub mod eng4;
@@ -139,9 +140,9 @@ pub static SCENES: &[Scene] = &[
     scene!(eng1, synth_grid, "Synth Grid", Energetic, None),
     scene!(eng1, warp_drive, "Warp Drive", Energetic, Space),
     scene!(eng1, neon_rain, "Neon Rain", Energetic, Rain),
-    scene!(eng1, cyber_circuit, "Cyber Circuit", Energetic, None),
-    scene!(eng1, laser_horizon, "Laser Horizon", Energetic, None),
-    scene!(eng1, arcade_rush, "Arcade Rush", Energetic, None),
+    scene!(eng1b, cyber_circuit, "Cyber Circuit", Energetic, None),
+    scene!(eng1b, laser_horizon, "Laser Horizon", Energetic, None),
+    scene!(eng1b, arcade_rush, "Arcade Rush", Energetic, None),
     scene!(eng2, fireworks_finale, "Fireworks Finale", Energetic, City),
     scene!(eng2, storm_front, "Storm Front", Energetic, Rain),
     scene!(eng2, volcano_pulse, "Volcano Pulse", Energetic, Fire),
@@ -287,5 +288,4 @@ pub fn water_glints(x: f32, y: f32, t: f32, lx: f32, spread: f32, seed: i32) -> 
     let near = glow((x - lx).abs() / spread.max(1e-3), 1.0);
     glow((fx * fx * 2.2 + fy * fy * 4.0).sqrt(), 0.5) * tw * (0.25 + 0.75 * near)
 }
-
 
