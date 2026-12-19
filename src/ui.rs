@@ -264,13 +264,6 @@ impl<'a> Ui<'a> {
         }
     }
 
-    pub fn border(&mut self, x: i32, y: i32, w: i32, h: i32, color: u32) {
-        self.rect(x, y, w, 1, color);
-        self.rect(x, y + h - 1, w, 1, color);
-        self.rect(x, y, 1, h, color);
-        self.rect(x + w - 1, y, 1, h, color);
-    }
-
     /// Filled rounded rectangle with anti-aliased corners and optional alpha.
     pub fn round_rect_a(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, color: u32, alpha: f32) {
         if w <= 0 || h <= 0 || alpha <= 0.0 {
