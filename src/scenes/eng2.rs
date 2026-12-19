@@ -207,13 +207,87 @@ pub fn speed_tunnel(x: f32, y: f32, t: f32) -> Out {
 pub fn equalizer_wall(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.05;
     let mut col = [0.03, 0.04, 0.12];
+    // stage haze
+    let haze = fbm2(x * 2.4 + t * 0.04, y * 3.0, 4) * 0.5 + 0.5;
+    v = (v + smoothstep(0.45, 0.82, haze) * 0.16).min(1.0);
+    col = mix3(col, [0.10, 0.06, 0.20], (haze * 0.5).min(1.0));
+    // overhead truss
+    let truss_top = -0.47f32;
+    if y > truss_top && y < truss_top + 0.055 {
+        let bar = (y - truss_top) < 0.012 || (y - truss_top) > 0.043;
+        let diag = ((x * 28.0 + (y - truss_top) * 45.0).sin().abs() < 0.28)
+            || ((x * 28.0 - (y - truss_top) * 45.0).sin().abs() < 0.28);
+        if bar || diag {
+            v = 0.22 + 0.10 * (y - truss_top) * 10.0;
+            col = [0.22, 0.22, 0.30];
+        }
+    }
+    // spotlights hanging from the truss
+    for i in 0..6 {
+        let fi = i as f32;
+        let lx = -0.75 + fi * 0.30;
+        let swing = (t * (0.6 + fi * 0.13) + fi * 1.4).sin() * 0.35;
+        let lr = ((x - lx).powi(2) + (y - truss_top - 0.06).powi(2)).sqrt();
+        if lr < 0.030 {
+            v = 0.30;
+            col = [0.14, 0.14, 0.20];
+            if lr < 0.014 {
+                v = 0.75;
+                col = hsv(fi / 6.0 + t * 0.1, 0.55, 1.0);
+            }
+        }
+        // beam cone sweeping down from each lamp
+        if y > truss_top + 0.06 {
+            let spread = 0.035 + (y - truss_top - 0.06) * 0.55;
+            let bcx = lx + (y - truss_top - 0.06) * swing;
+            let bd = (x - bcx).abs() / spread;
+            let bk = (1.0 - bd.min(1.0)).powf(1.6) * (1.0 - smoothstep(0.1, 0.55, y)) * 0.32;
+            v = (v + bk * 0.8).min(1.0);
+            col = mix3(col, hsv(fi / 6.0 + t * 0.1, 0.6, 1.0), (bk * 1.2).min(1.0));
+        }
+    }
+    // speaker stacks on both sides with pulsing cones
+    for side in 0..2 {
+        let fs = side as f32;
+        let scx = if side == 0 { -0.82 } else { 0.82 };
+        let sx = (x - scx).abs();
+        if sx < 0.155 && y > -0.36 && y < 0.40 {
+            let cab_y = ((y + 0.36) / 0.19).floor();
+            let cy = (y + 0.36) - cab_y * 0.19;
+            let cab = cab_y >= 0.0 && cab_y < 4.0 && sx < 0.145 && cy > 0.012 && cy < 0.178;
+            if cab {
+                v = 0.08;
+                col = [0.06, 0.06, 0.11];
+                // speaker cone
+                let cone_x = (x - scx) / 0.10;
+                let cone_y = (cy - 0.095) / 0.070;
+                let cd = (cone_x * cone_x + cone_y * cone_y).sqrt();
+                if cd < 1.0 {
+                    let bass = 0.5 + 0.5 * (t * 5.5 + fs * 1.7 + cab_y * 0.6).sin().abs();
+                    let rings = (cd * 9.0 - bass * 3.0).sin().abs().powf(1.5);
+                    v = 0.10 + (1.0 - cd) * (0.25 + 0.35 * bass) + rings * 0.15;
+                    col = mix3([0.10, 0.09, 0.16], hsv(0.72 + 0.2 * bass, 0.65, 1.0), (1.0 - cd) * 0.8);
+                    if cd < 0.28 {
+                        v = 0.16 + 0.22 * bass;
+                        col = [0.08, 0.07, 0.12];
+                    }
+                }
+                // corner LEDs
+                if (sx > 0.125 || cy < 0.030 || cy > 0.160) && ((x * 65.0) as i32 + cab_y as i32) % 2 == 0 {
+                    v = 0.45;
+                    col = hsv(0.55 + 0.3 * fs, 0.7, 1.0);
+                }
+            }
+        }
+    }
     let bars = 24;
     let bw = 2.0 / bars as f32;
     let bi = ((x + 1.0) / bw).floor() as i32;
     let _bx = (bi as f32 + 0.5) * bw - 1.0;
-    let h = (hash2i(bi, 1) * 0.6 + 0.4) * (0.4 + 0.6 * (t * (1.5 + hash2i(bi, 2) * 2.0) + bi as f32 * 0.7).sin().abs());
+    let h = (hash2i(bi, 1) * 0.6 + 0.4)
+        * (0.4 + 0.6 * (t * (1.5 + hash2i(bi, 2) * 2.0) + bi as f32 * 0.7).sin().abs());
     let bar_top = -0.5 + h * 0.9;
-    if y > bar_top {
+    if x.abs() < 0.60 && y > bar_top {
         let frac = (y - bar_top) / (0.5 - bar_top + 1e-4);
         let k = (1.0 - frac).max(0.0) * 0.9;
         v += k;
@@ -225,7 +299,7 @@ pub fn equalizer_wall(x: f32, y: f32, t: f32) -> Out {
         }
     }
     // reflection
-    let refl = if y < bar_top {
+    let refl = if x.abs() < 0.60 && y < bar_top {
         let rr = (y - (bar_top - 0.1)).abs();
         glow(rr, 0.05) * 0.2 * (1.0 - (bar_top - y).abs() * 2.0).max(0.0)
     } else {
@@ -237,9 +311,40 @@ pub fn equalizer_wall(x: f32, y: f32, t: f32) -> Out {
     let grid = ((x * 12.0).sin().abs() * (y * 12.0).sin().abs()).powf(8.0) * 0.15;
     v += grid;
     col = mix3(col, [0.3, 0.4, 0.6], grid.min(1.0));
-    // bass ripples
+    // lasers cutting across the crowd
+    for i in 0..2 {
+        let fi = i as f32;
+        let ly = -0.05
+            + 0.22 * (x * 0.9 + fi * 2.2 + t * (0.9 + fi * 0.2)).sin() * (y + 0.5) * 1.8;
+        let lk = glow((y - ly).abs(), 0.012) * 0.35 * smoothstep(-0.35, -0.1, y);
+        v = (v + lk).min(1.0);
+        col = mix3(col, hsv(0.55 + fi * 0.22, 0.8, 1.0), (lk * 0.8).min(1.0));
+    }
+    // crowd silhouettes along the bottom
+    for i in 0..18 {
+        let fi = i as f32;
+        let hx = -0.98 + fi * 0.115 + 0.03 * hash2i(i, 401);
+        let bounce = 0.020 * (t * (2.4 + hash2i(i, 409) * 1.8) + fi * 1.1).sin().abs();
+        let hy = 0.42 + 0.03 * hash2i(i, 419) - bounce;
+        let head = ((x - hx).powi(2) + ((y - hy) * 1.15).powi(2)).sqrt() < 0.028;
+        let shoulders = (y - hy - 0.05).abs() < 0.06 && (x - hx).abs() < 0.050 && y > hy + 0.015;
+        let arm = ((x - hx - 0.038).abs() < 0.009 && (y - hy + 0.050).abs() < 0.052)
+            || ((x - hx + 0.038).abs() < 0.009 && (y - hy + 0.042).abs() < 0.046);
+        if head || shoulders || arm {
+            v = 0.05;
+            col = [0.045, 0.035, 0.085];
+            if head && (y - hy) < -0.004 && (x - hx).abs() < 0.009 {
+                v = 0.13;
+                col = hsv(0.72, 0.5, 0.7);
+            }
+        }
+    }
+    // bass ripples, smoke and confetti
     let br = motes(x, y, t * 0.8, 6.0, 41) * 0.12 * (-y).max(0.0);
     v = (v + br * 0.2).min(1.0);
     col = mix3(col, [0.8, 0.3, 1.0], (br * 0.3).min(1.0));
+    let conf = motes(x, y, t * 1.4, 14.0, 43) * 0.18;
+    v = (v + conf * 0.25).min(1.0);
+    col = mix3(col, hsv((x * 0.6 + y * 0.4 + t * 0.2).fract(), 0.8, 1.0), (conf * 0.5).min(1.0));
     (v.min(1.0), col)
 }
