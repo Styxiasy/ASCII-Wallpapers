@@ -107,7 +107,48 @@ pub fn nebula_bloom(x: f32, y: f32, t: f32) -> Out {
     let sc = stars(rx, ry, t * 0.5, 30.0, 73) * 0.4;
     let v = (v + sc * 0.2).min(1.0);
     let col = mix3(col, [0.95, 0.9, 1.0], (sc * 0.3).min(1.0));
-    (v, col)
+    // ringed planet drifting through the nebula
+    let px = 0.46 + 0.04 * (t * 0.04).sin();
+    let py = -0.22f32;
+    let pdx = x - px;
+    let pdy = y - py;
+    let pr = (pdx * pdx + pdy * pdy).sqrt();
+    let planet = smoothstep(0.090, 0.078, pr);
+    let bands = 0.5 + 0.5 * (pdy * 85.0 + 0.6 * noise2(pdx * 20.0, pdy * 20.0)).sin();
+    let pcol = mix3([0.30, 0.24, 0.55], [0.95, 0.72, 0.52], bands);
+    let ring_r = ((pdx).powi(2) + (pdy * 3.8).powi(2)).sqrt();
+    let ring = glow((ring_r - 0.16).abs(), 0.025) * (0.55 + 0.45 * (pdx * 30.0 + t).sin().abs());
+    let ring_front = if pdy < 0.0 { ring } else { ring * 0.35 };
+    let mut out_v = (v + ring_front * 0.45 + planet * (0.35 + 0.25 * bands)).min(1.0);
+    let mut out_c = mix3(col, [1.0, 0.86, 0.72], (ring_front * 0.8).min(1.0));
+    out_c = mix3(out_c, pcol, (planet * 0.95).min(1.0));
+    // tiny moon beside the planet
+    let mdx = x - (px + 0.13);
+    let mdy = y - (py + 0.08);
+    let moon = glow((mdx * mdx + mdy * mdy).sqrt(), 0.022) * 0.8;
+    out_v = (out_v + moon).min(1.0);
+    out_c = mix3(out_c, [0.9, 0.92, 1.0], moon.min(1.0));
+    // shooting stars / comets
+    for i in 0..3 {
+        let fi = i as f32;
+        let ph = (t * 0.12 + fi * 0.31).fract();
+        let sx = 0.8 - ph * 1.5;
+        let sy = -0.42 + ph * 0.35;
+        let dx = x - sx;
+        let dy = y - sy;
+        let along = dx * 0.85 + dy * 0.52;
+        let perp = (-dx * 0.52 + dy * 0.85).abs();
+        let streak = if along > 0.0 && along < 0.22 && perp < 0.010 {
+            (1.0 - along / 0.22) * (1.0 - perp / 0.010) * (1.0 - ph).max(0.0)
+        } else {
+            0.0
+        };
+        if streak > 0.01 {
+            out_v = (out_v + streak * 0.9).min(1.0);
+            out_c = mix3(out_c, [1.0, 0.95, 0.85], streak.min(1.0));
+        }
+    }
+    (out_v, out_c)
 }
 
 pub fn silk_ribbons(x: f32, y: f32, t: f32) -> Out {
@@ -151,6 +192,48 @@ pub fn silk_ribbons(x: f32, y: f32, t: f32) -> Out {
     let dm = motes(x, y, t * 0.6, 16.0, 79) * 0.2;
     v = (v + dm * 0.15).min(1.0);
     col = mix3(col, [0.9, 0.85, 1.0], (dm * 0.2).min(1.0));
+    // crescent moon in the upper right
+    let mx = 0.58f32;
+    let my = -0.31f32;
+    let md = ((x - mx).powi(2) + (y - my).powi(2)).sqrt();
+    let cut = ((x - mx - 0.024).powi(2) + (y - my + 0.010).powi(2)).sqrt();
+    let moon = smoothstep(0.062, 0.048, md) * smoothstep(0.038, 0.054, cut);
+    let halo = glow(md, 0.24) * 0.22;
+    v = (v + moon * 0.8 + halo).min(1.0);
+    col = mix3(col, [1.0, 0.96, 0.86], (moon * 0.9 + halo * 0.5).min(1.0));
+    // drifting cloud wisps
+    let cn = fbm2(x * 2.6 + t * 0.025, y * 5.0 + 1.0, 4) * 0.5 + 0.5;
+    let cloud = smoothstep(0.55, 0.82, cn) * (1.0 - smoothstep(0.18, 0.42, y.abs())) * 0.22;
+    v = (v + cloud).min(1.0);
+    col = mix3(col, [0.52, 0.45, 0.78], (cloud * 1.3).min(1.0));
+    // floating paper lanterns
+    for i in 0..8 {
+        let fi = i as f32;
+        let h = hash2i(i, 131);
+        let h2 = hash2i(i, 137);
+        let lx = -0.8 + h * 1.6 + 0.06 * (t * 0.25 + fi * 1.7).sin();
+        let ly = 0.40 - ((t * (0.016 + h * 0.02) + fi * 0.23 + h2 * 0.4) % 1.0) * 0.9;
+        let d = ((x - lx).powi(2) + (y - ly).powi(2) * 1.2).sqrt();
+        let flick = 0.78 + 0.22 * (t * (1.8 + h * 2.5) + fi).sin().abs();
+        let k = (glow(d, 0.036) * 0.9 + glow(d, 0.11) * 0.25) * flick;
+        if k > 0.03 {
+            v = (v + k * 0.7).min(1.0);
+            col = mix3(col, [1.0, 0.66, 0.28], (k * 1.2).min(1.0));
+        }
+    }
+    // falling petals and fireflies
+    let petals = motes(x, y, t * 0.55, 15.0, 149) * (0.5 + 0.5 * smoothstep(-0.15, 0.25, y));
+    if petals > 0.02 {
+        let k = petals * 0.35;
+        v = (v + k).min(1.0);
+        col = mix3(col, [1.0, 0.74, 0.86], (k * 0.8).min(1.0));
+    }
+    let ff = motes(x, y, t * 0.8, 10.0, 157) * 0.25;
+    if ff > 0.02 {
+        let k = ff * 0.3;
+        v = (v + k).min(1.0);
+        col = mix3(col, [0.9, 1.0, 0.6], (k * 0.7).min(1.0));
+    }
     (v.min(1.0), col)
 }
 
