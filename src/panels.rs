@@ -381,6 +381,31 @@ impl App {
             }
             self.dirty();
         }
+        y += 28;
+        if ui.toggle(x, y, w, "LIVE WALLPAPER (2S)", self.set.live_wallpaper) {
+            self.set.live_wallpaper = !self.set.live_wallpaper;
+            if self.set.live_wallpaper {
+                self.live_wp_timer = 0.5;
+            } else {
+                self.live_wp_timer = 0.0;
+            }
+            self.dirty();
+        }
+        y += 28;
+        if ui.toggle(x, y, w, "AUTO EXPORT PNG", self.set.auto_export) {
+            self.set.auto_export = !self.set.auto_export;
+            if self.set.auto_export {
+                self.auto_exp_timer = 0.5;
+            } else {
+                self.auto_exp_timer = 0.0;
+            }
+            self.dirty();
+        }
+        y += 28;
+        if ui.toggle(x, y, w, "PARALLAX DEPTH", self.set.parallax) {
+            self.set.parallax = !self.set.parallax;
+            self.dirty();
+        }
         y += 26;
         ui.text_clip(x, y, x + w, "Renders at the export resolution to", C_FAINT);
         y += 16;
