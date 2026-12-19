@@ -229,48 +229,175 @@ pub fn sakura_breeze(x: f32, y: f32, t: f32) -> Out {
 }
 
 pub fn cloud_drift(x: f32, y: f32, t: f32) -> Out {
-    let g = (y + 0.5).clamp(0.0, 1.0);
-    let sky = mix3([0.16, 0.10, 0.30], [0.95, 0.45, 0.38], g);
-    let sun = glow(((x - 0.45).powi(2) + (y - 0.02).powi(2)).sqrt(), 0.42) * 0.55;
-    let ray_ang = (y - 0.02).atan2(x - 0.45);
-    let ray = (ray_ang * 14.0 + t * 0.3).sin().abs().powf(8.0) * glow(((x - 0.45).powi(2) + (y - 0.02).powi(2)).sqrt(), 0.75) * 0.18;
-    let n = fbm2(x * 2.2 + t * 0.05, y * 3.4, 5);
-    let n2 = fbm2(x * 4.5 + t * 0.09 + 4.0, y * 2.4 - t * 0.02, 4);
-    let n3 = fbm2(x * 7.0 - t * 0.04, y * 1.6 + 6.0, 3) * 0.5 + 0.5;
-    let cloud = smoothstep(0.02, 0.45, n * 0.75 + n2 * 0.25 + (0.5 - y) * 0.25);
-    let cirrus = smoothstep(0.55, 0.85, n3) * (0.35 + 0.25 * (y + 0.5).max(0.0));
-    let rim = smoothstep(0.15, 0.6, n + n2 * 0.3) * (1.0 - smoothstep(0.35, 0.8, n));
-    let mut v = (0.12 + sun * 0.5 + cloud * 0.62 + rim * 0.25 + cirrus * 0.35 + ray).min(1.0);
-    let mut col = mix3(sky, [1.0, 0.82, 0.72], (cloud * 0.55 + sun * 0.6).min(1.0));
-    col = mix3(col, [0.55, 0.38, 0.62], (1.0 - cloud) * (1.0 - g) * 0.4);
-    col = mix3(col, [0.95, 0.9, 0.85], (cirrus * 0.5).min(1.0));
-    for i in 0..5 {
-        let fi = i as f32;
-        let bx = -0.9 + fi * 0.4 + 0.15 * (t * 0.06 + fi * 1.3).sin();
-        let by = -0.35 + 0.05 * (fi * 0.7) + 0.03 * (t * 0.1 + fi).sin();
-        let flap = (t * (2.0 + fi * 0.4) + fi * 3.0).sin() * 0.012;
-        let dx = x - bx;
-        let dy = y - by - flap;
-        let wing = glow((dx.abs() - 0.005).max(0.0), 0.018) * glow(dy.abs(), 0.012) * 0.8;
-        if wing > 0.0 {
-            v = (v + wing * 0.3).min(1.0);
-            col = mix3(col, [0.15, 0.12, 0.18], wing.min(1.0));
+    let hz = 0.27f32;
+    let sx = 0.30f32;
+    let sy = 0.04f32;
+    let mut v;
+    let mut col;
+    if y < hz {
+        // dawn sky gradient: deep indigo overhead to warm peach at the horizon
+        let g = clamp01((y + 0.5) / (hz + 0.5));
+        col = mix3([0.07, 0.07, 0.24], [0.42, 0.24, 0.52], smoothstep(0.0, 0.68, g));
+        col = mix3(col, [1.0, 0.58, 0.42], smoothstep(0.55, 1.0, g));
+        v = 0.07 + 0.13 * g;
+        // first stars fading into dawn
+        let st = stars(x, y, t, 22.0, 3) * smoothstep(-0.08, -0.44, y) * 0.8;
+        v = (v + st * 0.5).min(1.0);
+        col = mix3(col, [0.88, 0.90, 1.0], (st * 0.7).min(1.0));
+        let dust = star_dust(x, y, t, 34.0, 9) * smoothstep(-0.05, -0.45, y) * 0.6;
+        v = (v + dust * 0.35).min(1.0);
+        col = mix3(col, [1.0, 0.85, 0.85], (dust * 0.45).min(1.0));
+
+        // sun, halo and soft rays
+        let sd = ((x - sx).powi(2) + ((y - sy) * 1.12).powi(2)).sqrt();
+        let halo = glow(sd, 0.46) * 0.55;
+        let ray_ang = (y - sy).atan2(x - sx);
+        let rays = (ray_ang * 11.0 + t * 0.18).sin().abs().powf(9.0)
+            * glow(sd, 0.85) * smoothstep(0.06, 0.12, sd) * 0.5;
+
+        // high wispy cirrus
+        let n3 = fbm2(x * 3.2 - t * 0.035, y * 7.0 + 2.0, 3) * 0.5 + 0.5;
+        let cirrus = smoothstep(0.60, 0.86, n3) * smoothstep(0.08, 0.38, g) * smoothstep(0.95, 0.72, g);
+
+        // cumulus bank lit from the sun side
+        let n = fbm2(x * 2.0 + t * 0.045, y * 3.6 + 1.0, 5);
+        let n2 = fbm2(x * 4.6 + t * 0.07 + 3.0, y * 2.8 - t * 0.02 + 5.0, 4);
+        let dens = n * 0.72 + n2 * 0.28;
+        let bank = smoothstep(-0.06, 0.42, dens + (g - 0.58) * 0.20) * smoothstep(0.99, 0.80, g);
+        let sunside = glow(sd, 0.62);
+        let edge = smoothstep(0.02, 0.20, dens) * smoothstep(0.60, 0.26, dens)
+            + smoothstep(0.10, 0.34, dens) * (1.0 - smoothstep(0.34, 0.78, dens)) * 0.35;
+        let cloud = (bank * (0.50 + 0.50 * sunside) + edge * bank * 0.28 * (0.35 + 0.65 * sunside)).min(1.0);
+        let cloud_c = mix3([0.32, 0.26, 0.50], [1.0, 0.83, 0.72], clamp01(sunside * 0.9 + edge * 0.45));
+
+        v = (v + halo * 0.45 + rays * 0.30 + cirrus * 0.24 + cloud * 0.62).min(1.0);
+        col = mix3(col, [1.0, 0.60, 0.46], (halo * 0.65).min(1.0));
+        col = mix3(col, [1.0, 0.95, 0.72], (rays * 1.1).min(1.0));
+        col = mix3(col, [0.98, 0.86, 0.86], (cirrus * 0.55).min(1.0));
+        col = mix3(col, cloud_c, (cloud * 0.92).min(1.0));
+        col = mix3(col, [1.0, 0.93, 0.84], (edge * bank * 0.55 * (0.3 + 0.7 * sunside)).min(1.0));
+
+        // sun disc in front of the clouds
+        let disc = smoothstep(0.080, 0.064, sd) * (1.0 - bank * 0.45);
+        v = (v + disc * 0.9).min(1.0);
+        col = mix3(col, [1.0, 0.96, 0.82], disc.min(1.0));
+
+        // flock of birds in V formation
+        let flock_x = -0.92 + (t * 0.022 * 1.6).rem_euclid(1.6);
+        let flock_y = -0.26 + 0.03 * (t * 0.35).sin();
+        for i in 0..7 {
+            let fi = i as f32;
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let rank = (fi * 0.5).floor();
+            let bx = flock_x + rank * 0.042 + 0.010 * (t * 1.6 + fi * 1.3).sin();
+            let by = flock_y + side * rank * 0.020 + 0.006 * (t * 1.9 + fi).cos();
+            let dx = x - bx;
+            let dy = y - by;
+            let flap = 0.009 * (t * 2.4 + fi * 1.1).sin();
+            let wing = glow((dy + flap - dx.abs() * 0.42).abs(), 0.008) * smoothstep(0.034, 0.012, dx.abs());
+            if wing > 0.0 {
+                v = (v + wing * 0.55).min(1.0);
+                col = mix3(col, [0.14, 0.11, 0.20], wing.min(1.0));
+            }
         }
+
+        // drifting hot-air balloons
+        for (bx0, by0, hue, rr) in [
+            (-0.56f32, -0.17f32, 0.96f32, 0.046f32),
+            (0.68f32, -0.13f32, 0.52f32, 0.034f32),
+        ] {
+            let drift = 0.035 * (t * 0.06 + hue * 5.0).sin();
+            let bx = bx0 + drift;
+            let by = by0 + 0.012 * (t * 0.22 + hue * 3.0).sin();
+            let dx = x - bx;
+            let dy = y - by;
+            let d = ((dx / (rr * 0.92)).powi(2) + ((dy + rr * 0.15) / rr).powi(2)).sqrt();
+            if d < 1.0 {
+                let panel = ((dx / rr) * 3.2).sin().abs();
+                let shade = 0.62 + 0.30 * (1.0 - (dy + rr) / (2.0 * rr));
+                v = (v * 0.25 + shade).min(1.0);
+                let c = mix3(hsv(hue, 0.72, 1.0), [1.0, 0.92, 0.78], panel * 0.55);
+                col = mix3(col, c, 0.95);
+            } else {
+                let bdy = dy - rr * 1.38;
+                let bd = ((dx / (rr * 0.34)).powi(2) + (bdy / (rr * 0.30)).powi(2)).sqrt();
+                if bd < 1.0 {
+                    v = 0.42;
+                    col = [0.34, 0.22, 0.18];
+                }
+            }
+        }
+
+        // layered mountain ridges with sunrise rim light
+        let rf = hz - 0.045 - 0.050 * (noise2(x * 2.2 + 3.0, 0.0) * 0.5 + 0.5)
+            - 0.018 * (noise2(x * 6.5, 1.5) * 0.5 + 0.5);
+        if y > rf {
+            let depth = clamp01((y - rf) / 0.10);
+            v = 0.14 + 0.03 * depth;
+            col = mix3([0.38, 0.26, 0.48], [0.26, 0.18, 0.38], depth);
+            let rim = smoothstep(0.0, 0.10, depth) * smoothstep(0.30, 0.10, depth);
+            v = (v + rim * 0.30 * (0.4 + 0.6 * sunside)).min(1.0);
+            col = mix3(col, [1.0, 0.72, 0.58], (rim * 0.6).min(1.0));
+        }
+        let rn = hz - 0.012 - 0.034 * (noise2(x * 3.1 + 7.0, 2.0) * 0.5 + 0.5);
+        if y > rn {
+            let depth = clamp01((y - rn) / 0.05);
+            let trees = 0.5 + 0.5 * (x * 150.0 + noise2(x * 20.0, 4.0) * 6.0).sin();
+            v = 0.09 + 0.05 * depth + trees * 0.05;
+            col = mix3([0.16, 0.12, 0.28], [0.09, 0.08, 0.18], depth);
+            let rim = smoothstep(0.0, 0.12, depth) * smoothstep(0.35, 0.12, depth);
+            v = (v + rim * 0.22 * sunside).min(1.0);
+            col = mix3(col, [0.85, 0.55, 0.55], (rim * 0.5).min(1.0));
+        }
+    } else {
+        // calm lake catching the sunrise
+        let wy = y - hz;
+        let g2 = clamp01(wy / (0.5 - hz));
+        let wob = (wy * 46.0 - t * 1.4 + (x * 9.0 + t * 0.3).sin() * 0.9).sin();
+        let crest = wob.max(0.0).powf(3.0);
+        let column = glow((x - sx).abs() * (1.0 + wy * 3.0), 0.10 + wy * 0.28);
+        let refl = column * (0.55 + 0.45 * (wob * 3.0 + t * 2.0).sin());
+        let glints = water_glints(x, wy, t, sx, 0.16, 5) * (1.0 - wy * 2.4).max(0.0) * 0.75;
+        let foam = (wy * 16.0 - t * 1.1).sin().max(0.0).powf(6.0) * glow(wy, 0.05) * 0.35;
+        v = (0.07 + 0.10 * g2 + crest * 0.30 + refl * 0.95 + glints * 0.8 + foam).min(1.0);
+        col = mix3([0.07, 0.09, 0.25], [0.28, 0.28, 0.52], g2);
+        col = mix3(col, [0.42, 0.58, 0.82], (crest * 0.55).min(1.0));
+        col = mix3(col, [1.0, 0.72, 0.55], (refl * 0.85).min(1.0));
+        col = mix3(col, [1.0, 0.95, 0.85], ((glints + foam) * 0.8).min(1.0));
+        // shore mist
+        let mist = smoothstep(0.13, 0.0, wy) * (fbm2(x * 4.0 + t * 0.06, wy * 8.0, 3) * 0.5 + 0.5);
+        v = (v + mist * 0.10).min(1.0);
+        col = mix3(col, [0.85, 0.72, 0.78], (mist * 0.6).min(1.0));
+        // little sailboat and its reflection
+        let bx = -0.50 + 0.015 * (t * 0.05).sin();
+        let by = hz + 0.105 + 0.006 * (t * 1.1).sin();
+        let dx = x - bx;
+        let dy = y - by;
+        let sail = dy < 0.0 && dy > -0.058 && dx > 0.003 && dx < 0.040 * (1.0 + dy / 0.058);
+        let jib = dy < 0.0 && dy > -0.046 && dx < -0.003 && dx > -0.026 * (1.0 + dy / 0.046);
+        let mast = dx.abs() < 0.0028 && dy > -0.064 && dy < 0.004;
+        let hull = dy >= 0.0 && dy < 0.016 && dx.abs() < 0.050 * (1.0 - ((dy - 0.008) / 0.016).powi(2));
+        if sail || jib || mast {
+            v = 0.88;
+            col = if mast { [0.18, 0.14, 0.24] } else { [0.98, 0.90, 0.80] };
+        } else if hull {
+            v = 0.30;
+            col = [0.16, 0.12, 0.24];
+        } else {
+            let rdy = -dy - 0.016;
+            let rhull = rdy >= 0.0 && rdy < 0.02 && dx.abs() < 0.046 * (1.0 - ((rdy - 0.008) / 0.02).powi(2));
+            if rhull {
+                let sh = 0.55 + 0.45 * (dy * 120.0 + t * 2.0).sin().abs();
+                v = (v * 0.5 + 0.22 * sh).min(1.0);
+                col = mix3(col, [0.35, 0.28, 0.42], 0.7);
+            }
+        }
+        // warm drifting pollen over the water
+        let m = motes(x, y, t * 0.7, 12.0, 7) * smoothstep(hz, 0.42, y) * 0.8;
+        v = (v + m * 0.55).min(1.0);
+        col = mix3(col, [1.0, 0.90, 0.70], (m * 0.8).min(1.0));
     }
-    let ridge = 0.34 + 0.06 * (x * 1.7 + t * 0.02).sin() + 0.03 * (x * 4.3).sin();
-    if y > ridge {
-        v = v * 0.3 + 0.05;
-        col = mix3(col, [0.12, 0.10, 0.18], 0.7);
-    }
-    // sunbeams
-    let sb = glow(((x - 0.45).powi(2) + (y - 0.02).powi(2)).sqrt(), 0.6) * (0.5 + 0.5 * (t * 0.2).sin()) * 0.12;
-    v = (v + sb).min(1.0);
-    col = mix3(col, [1.0, 0.9, 0.7], (sb * 2.0).min(1.0));
-    // birds
-    let bd = motes(x, y, t * 0.8, 6.0, 51) * (-y).max(0.0) * 1.5;
-    v = (v + bd * 0.2).min(1.0);
-    col = mix3(col, [0.15, 0.12, 0.18], (bd * 0.4).min(1.0));
-    (v, col)
+    (v.min(1.0), col)
 }
 
 pub fn zen_garden(x: f32, y: f32, t: f32) -> Out {
