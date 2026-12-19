@@ -6,6 +6,8 @@
 //! Headless render modes (also used by CI as a smoke test):
 //!   ascii-wallpapers --contact-sheet out.png
 //!   ascii-wallpapers --render <scene> out.png [width] [height] [time]
+//!   ascii-wallpapers --ui <tab> out.png
+//!   ascii-wallpapers --video-to-ascii <input> <output_dir> [width] [height] [fps]
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -75,7 +77,180 @@ fn contact_sheet(path: &str) -> Result<(), String> {
         let _ = sc;
     }
     save_png(&sheet, w, h, path)?;
-    out_line(&format!("contact sheet: {} scenes, {}x{} -> {path}", scenes::SCENES.len(), w, h));
+    out_line(&format!(
+        "contact sheet: {} scenes, {}x{} -> {path}",
+        scenes::SCENES.len(),
+        w,
+        h
+    ));
+    Ok(())
+}
+
+/// Convert a single image file to an ASCII-rendered PNG.
+fn image_to_ascii_png(input: &str, output: &str, w: usize, h: usize) -> Result<(), String> {
+    let art = image_ascii::CustomArt::from_path(std::path::Path::new(input))?;
+    let params = canvas::RenderParams {
+        custom_anim: false,
+        parallax: false,
+        ..canvas::RenderParams::default()
+    };
+    let mut pixels = vec![0u32; w * h];
+    canvas::render_custom(&art, &params, &mut pixels, w, h, 0.0);
+    save_png(&pixels, w, h, output)
+}
+
+/// Convert a video to ASCII art frames using ffmpeg for frame extraction.
+fn video_to_ascii(
+    input: &str,
+    output_dir: &str,
+    width: usize,
+    height: usize,
+    fps: u32,
+) -> Result<(), String> {
+    // Validate output directory.
+    let out_dir = std::path::Path::new(output_dir);
+    std::fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create output dir: {e}"))?;
+
+    // Create a temp directory for extracted frames.
+    let temp_dir = std::env::temp_dir().join("ascii-video-frames");
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(&temp_dir).map_err(|e| format!("Cannot create temp dir: {e}"))?;
+
+    // Extract frames using ffmpeg.
+    let frame_pattern = temp_dir.join("frame_%04d.png");
+    let frame_pattern_str = frame_pattern.to_str().ok_or("Bad temp path.")?;
+    let mut cmd = std::process::Command::new("ffmpeg");
+    cmd.args([
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        input,
+        "-vf",
+        &format!("fps={fps}"),
+        "-q:v",
+        "2",
+        frame_pattern_str,
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let status = cmd
+        .status()
+        .map_err(|_| "ffmpeg is required for video-to-ascii. Install ffmpeg and retry.".to_string())?;
+    if !status.success() {
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        return Err("ffmpeg failed to extract frames from the video.".to_string());
+    }
+
+    // List extracted frames.
+    let mut frames: Vec<std::path::PathBuf> = std::fs::read_dir(&temp_dir)
+        .map_err(|e| format!("Cannot read temp dir: {e}"))?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("png"))
+                .unwrap_or(false)
+        })
+        .collect();
+    frames.sort();
+
+    if frames.is_empty() {
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        return Err("No frames were extracted from the video.".to_string());
+    }
+
+    out_line(&format!("Extracted {} frames from video.", frames.len()));
+
+    // Convert each frame to ASCII.
+    let mut ascii_frames: Vec<String> = Vec::new();
+    for (i, frame_path) in frames.iter().enumerate() {
+        let frame_name = format!("ascii_{:05}.png", i + 1);
+        let out_path = out_dir.join(&frame_name);
+        let out_path_str = out_path.to_str().ok_or("Bad output path.")?;
+        let frame_str = frame_path.to_str().ok_or("Bad frame path.")?;
+
+        match image_to_ascii_png(frame_str, out_path_str, width, height) {
+            Ok(()) => {
+                ascii_frames.push(out_path_str.to_string());
+                if (i + 1) % 10 == 0 || i + 1 == frames.len() {
+                    out_line(&format!("Converted frame {}/{}", i + 1, frames.len()));
+                }
+            }
+            Err(e) => {
+                out_line(&format!("Warning: frame {} failed: {e}", i + 1));
+                // Write a black placeholder so the PNG sequence stays contiguous.
+                // ffmpeg's %05d pattern stops at the first missing file.
+                let placeholder = vec![0u32; width * height];
+                if let Err(e2) = save_png(&placeholder, width, height, out_path_str) {
+                    out_line(&format!("Warning: placeholder for frame {} failed: {e2}", i + 1));
+                } else {
+                    ascii_frames.push(out_path_str.to_string());
+                }
+            }
+        }
+    }
+
+    // Clean up temp dir.
+    let _ = std::fs::remove_dir_all(&temp_dir);
+
+    if ascii_frames.is_empty() {
+        return Err("No frames were converted.".to_string());
+    }
+
+    out_line(&format!(
+        "Converted {} frames to ASCII. Output: {}",
+        ascii_frames.len(),
+        output_dir
+    ));
+
+    // Try to encode back to video using ffmpeg.
+    let ascii_pattern = out_dir.join("ascii_%05d.png");
+    let ascii_pattern_str = ascii_pattern.to_str().ok_or("Bad pattern path.")?;
+    let video_out = out_dir.join("ascii_output.mp4");
+    let video_out_str = video_out.to_str().ok_or("Bad video path.")?;
+
+    let mut cmd = std::process::Command::new("ffmpeg");
+    cmd.args([
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-framerate",
+        &fps.to_string(),
+        "-i",
+        ascii_pattern_str,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        video_out_str,
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    match cmd.status() {
+        Ok(status) if status.success() => {
+            out_line(&format!("Encoded video: {video_out_str}"));
+        }
+        _ => {
+            out_line("Note: ffmpeg video encoding skipped (ffmpeg may not support libx264). PNG frames are available.");
+        }
+    }
+
     Ok(())
 }
 
@@ -98,7 +273,11 @@ fn main() {
             err_line(&format!("render failed: {e}"));
             std::process::exit(1);
         }
-        out_line(&format!("rendered scene {scene} ({}) at {w}x{h} -> {}", scenes::SCENES[scene.min(scenes::SCENES.len() - 1)].name, args[3]));
+        out_line(&format!(
+            "rendered scene {scene} ({}) at {w}x{h} -> {}",
+            scenes::SCENES[scene.min(scenes::SCENES.len() - 1)].name,
+            args[3]
+        ));
         return;
     }
     if args.len() >= 4 && args[1] == "--ui" {
@@ -111,8 +290,122 @@ fn main() {
         out_line(&format!("ui tab {tab} rendered at {w}x{h} -> {}", args[3]));
         return;
     }
+    if args.len() >= 3 && args[1] == "--image-to-ascii" {
+        let input = &args[2];
+        let output = args.get(3).map(|s| s.as_str()).unwrap_or("ascii_output.png");
+        let w: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(1280);
+        let h: usize = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(720);
+        if let Err(e) = image_to_ascii_png(input, output, w, h) {
+            err_line(&format!("image-to-ascii failed: {e}"));
+            std::process::exit(1);
+        }
+        out_line(&format!("image-to-ascii: {input} -> {output}"));
+        return;
+    }
+    if args.len() >= 3 && args[1] == "--video-to-ascii" {
+        let input = &args[2];
+        let output_dir = args.get(3).map(|s| s.as_str()).unwrap_or("ascii_frames");
+        let w: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(1280);
+        let h: usize = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(720);
+        let fps: u32 = args.get(6).and_then(|s| s.parse().ok()).unwrap_or(30);
+        if let Err(e) = video_to_ascii(input, output_dir, w, h, fps) {
+            err_line(&format!("video-to-ascii failed: {e}"));
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Err(e) = app::run() {
         err_line(&format!("ASCII Wallpapers: {e}"));
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ascii-test-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn image_to_ascii_produces_valid_png() {
+        let dir = temp_dir("img");
+        let input = dir.join("input.png");
+        let output = dir.join("output.png");
+
+        // Create a small test image.
+        let img = image::RgbImage::from_fn(64, 48, |x, y| {
+            image::Rgb([(x * 4) as u8, (y * 5) as u8, 128])
+        });
+        img.save(&input).unwrap();
+
+        let result = image_to_ascii_png(
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            160,
+            120,
+        );
+        assert!(result.is_ok(), "image_to_ascii failed: {:?}", result.err());
+
+        // Verify the output PNG is valid and has correct dimensions.
+        let out_img = image::open(&output).expect("output is not a valid image");
+        assert_eq!(out_img.width(), 160);
+        assert_eq!(out_img.height(), 120);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn image_to_ascii_rejects_bad_path() {
+        let dir = temp_dir("img-bad");
+        let output = dir.join("output.png");
+        let result = image_to_ascii_png(
+            "/nonexistent/path/image.png",
+            output.to_str().unwrap(),
+            160,
+            120,
+        );
+        assert!(result.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn video_to_ascii_returns_ffmpeg_not_found() {
+        // Temporarily remove ffmpeg from PATH.
+        let saved_path = std::env::var("PATH").unwrap_or_default();
+        let empty_dir = temp_dir("empty-path");
+        std::env::set_var("PATH", empty_dir.to_str().unwrap());
+
+        let dir = temp_dir("vid");
+        let input = dir.join("input.mp4");
+        let output_dir = dir.join("frames");
+        // Create a dummy input file so the path check passes (ffmpeg fails first).
+        std::fs::write(&input, b"dummy").unwrap();
+
+        let result = video_to_ascii(
+            input.to_str().unwrap(),
+            output_dir.to_str().unwrap(),
+            320,
+            240,
+            30,
+        );
+
+        // Restore PATH.
+        std::env::set_var("PATH", &saved_path);
+
+        assert!(result.is_err(), "expected an error");
+        let err = result.unwrap_err();
+        assert!(
+            err.contains("ffmpeg is required"),
+            "expected ffmpeg-not-found message, got: {err}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&empty_dir);
     }
 }
