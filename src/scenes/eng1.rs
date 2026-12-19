@@ -1,7 +1,7 @@
 //! Energetic scenes, part 1.
 
 use crate::mathx::*;
-use crate::scenes::{rain_layer, motes, star_dust, stars, water_glints, Out};
+use crate::scenes::{motes, rain_layer, star_dust, Out};
 
 pub fn synth_grid(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.05;
@@ -24,6 +24,10 @@ pub fn synth_grid(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 24.0, 3) * 0.25;
     v = (v + st).min(1.0);
     col = mix3(col, [0.5, 0.7, 1.0], (st * 0.4).min(1.0));
+    // data pulses
+    let dp = (x * 40.0 + t * 2.0).sin().abs().powf(8.0) * 0.15;
+    v = (v + dp).min(1.0);
+    col = mix3(col, [0.9, 0.4, 1.0], (dp * 0.6).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -52,6 +56,10 @@ pub fn warp_drive(x: f32, y: f32, t: f32) -> Out {
     col = mix3(col, [0.6, 0.7, 1.0], (st * 0.4).min(1.0));
     let vig = smoothstep(0.5, 0.95, (x * x + y * y).sqrt()) * 0.3;
     v = (v * (1.0 - vig) + vig * 0.05).min(1.0);
+    // warp particles
+    let wp = motes(x, y, t * 1.5, 12.0, 13) * 0.2 * (1.0 - y.abs());
+    v = (v + wp * 0.2).min(1.0);
+    col = mix3(col, [0.8, 0.9, 1.0], (wp * 0.3).min(1.0));
     (v, col)
 }
 
@@ -88,6 +96,10 @@ pub fn neon_rain(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, hsv(0.6 + hash2i(i, 9) * 0.4, 0.7, 1.0), k.min(1.0));
         }
     }
+    // neon reflections
+    let nr = glow(y - 0.35, 0.15) * 0.15 * (0.5 + 0.5 * (x * 18.0 + t).sin().abs());
+    v = (v + nr).min(1.0);
+    col = mix3(col, hsv(0.8, 0.9, 1.0), (nr * 0.6).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -109,13 +121,17 @@ pub fn cyber_circuit(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 28.0, 5) * 0.2;
     v = (v + st).min(1.0);
     col = mix3(col, [0.4, 0.7, 1.0], (st * 0.4).min(1.0));
+    // data streams
+    let ds = (x * 20.0 - t * 4.0).sin().abs().powf(6.0) * 0.12 * (1.0 - (y).abs());
+    v = (v + ds).min(1.0);
+    col = mix3(col, [0.2, 1.0, 0.6], (ds * 0.6).min(1.0));
     (v, col)
 }
 
 pub fn laser_horizon(x: f32, y: f32, t: f32) -> Out {
-    let mut v = 0.06;
-    let mut col = [0.03, 0.05, 0.14];
     let horizon = 0.05f32;
+    let mut v;
+    let mut col;
     if y < horizon {
         let sky = mix3([0.05, 0.02, 0.15], [0.25, 0.1, 0.4], (y + 0.5) / (horizon + 0.5));
         v = 0.12 + sky[0] * 0.3;
@@ -142,6 +158,10 @@ pub fn laser_horizon(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, hsv(0.8 + fi * 0.05, 0.9, 1.0), beam.min(1.0));
         }
     }
+    // horizon glow
+    let hg = glow(y - horizon, 0.08) * 0.2 * (0.5 + 0.5 * (t * 0.6).sin().abs());
+    v = (v + hg).min(1.0);
+    col = mix3(col, [1.0, 0.4, 0.8], (hg * 0.6).min(1.0));
     (v, col)
 }
 
@@ -168,5 +188,9 @@ pub fn arcade_rush(x: f32, y: f32, t: f32) -> Out {
         v += k;
         col = mix3(col, [1.0, 1.0, 1.0], k.min(1.0));
     }
+    // power-ups
+    let pu = motes(x, y, t * 0.7, 4.0, 17) * 0.15;
+    v = (v + pu * 0.3).min(1.0);
+    col = mix3(col, [1.0, 1.0, 0.3], (pu * 0.5).min(1.0));
     (v.min(1.0), col)
 }

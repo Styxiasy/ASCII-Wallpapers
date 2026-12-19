@@ -1,21 +1,21 @@
 //! Energetic scenes, part 3.
 
 use crate::mathx::*;
-use crate::scenes::{motes, rain_layer, star_dust, stars, water_glints, Out};
+use crate::scenes::{motes, star_dust, stars, Out};
 
 pub fn plasma_storm(x: f32, y: f32, t: f32) -> Out {
     let a = t * 0.25;
     let rx = x * a.cos() - y * a.sin();
     let ry = x * a.sin() + y * a.cos();
     let n = fbm2(rx * 2.4 + t * 0.4, ry * 2.4 + 3.0, 4);
-    let mut v = (0.10 + smoothstep(0.2, 0.8, n) * 0.7).min(1.0);
-    let mut col = pal(n + t * 0.1, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0], [0.00, 0.33, 0.67]);
+    let v = (0.10 + smoothstep(0.2, 0.8, n) * 0.7).min(1.0);
+    let col = pal(n + t * 0.1, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [1.0, 1.0, 1.0], [0.00, 0.33, 0.67]);
     let arc = ((rx * 12.0 + ry * 4.0 - t * 3.0).sin() * 0.5 + 0.5).powf(12.0) * 0.7;
-    let mut v = (v + arc * 0.5).min(1.0);
-    let mut col = mix3(col, [0.9, 0.95, 1.0], arc.min(1.0));
+    let v = (v + arc * 0.5).min(1.0);
+    let col = mix3(col, [0.9, 0.95, 1.0], arc.min(1.0));
     let arc2 = ((rx * 4.0 - ry * 12.0 + t * 2.5).sin() * 0.5 + 0.5).powf(14.0) * 0.5;
-    let mut v = (v + arc2 * 0.4).min(1.0);
-    let mut col = mix3(col, [1.0, 0.8, 0.95], arc2.min(1.0));
+    let v = (v + arc2 * 0.4).min(1.0);
+    let col = mix3(col, [1.0, 0.8, 0.95], arc2.min(1.0));
     let sp = stars(rx, ry, t, 28.0, 17) * 0.6;
     let mut v = (v + sp).min(1.0);
     let mut col = mix3(col, [1.0, 1.0, 1.0], sp.min(1.0));
@@ -32,6 +32,10 @@ pub fn plasma_storm(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, hsv(0.5 + h * 0.5, 0.7, 1.0), k.min(1.0));
         }
     }
+    // plasma sparks
+    let ps = motes(x, y, t * 1.3, 16.0, 43) * 0.15;
+    v = (v + ps * 0.2).min(1.0);
+    col = mix3(col, [0.9, 0.6, 1.0], (ps * 0.3).min(1.0));
     (v, col)
 }
 
@@ -51,6 +55,10 @@ pub fn starlane_runner(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 28.0, 3) * fade * 0.5;
     v = (v + st).min(1.0);
     col = mix3(col, [0.5, 0.7, 1.0], (st * 0.5).min(1.0));
+    // lane markers
+    let lm = (x * 8.0 - t * 3.0).sin().abs().powf(8.0) * fade * 0.15;
+    v = (v + lm).min(1.0);
+    col = mix3(col, [1.0, 1.0, 0.6], (lm * 0.6).min(1.0));
     (v, col)
 }
 
@@ -74,6 +82,10 @@ pub fn matrix_rain(x: f32, y: f32, t: f32) -> Out {
     let flicker = if hash2i(cx, (y * 20.0) as i32) > 0.85 { 0.15 } else { 0.0 };
     v += flicker;
     col = mix3(col, [0.4, 1.0, 0.6], flicker.min(1.0));
+    // code ghosts
+    let cg = motes(x, y, t * 0.4, 10.0, 47) * 0.1;
+    v = (v + cg * 0.2).min(1.0);
+    col = mix3(col, [0.3, 0.8, 0.5], (cg * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -94,6 +106,10 @@ pub fn pulse_rings(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 24.0, 9) * (1.0 - smoothstep(0.0, 0.9, r)) * 0.3;
     v = (v + st).min(1.0);
     col = mix3(col, [0.7, 0.8, 1.0], (st * 0.4).min(1.0));
+    // sparkles
+    let sp = motes(x, y, t * 1.2, 12.0, 51) * 0.1 * (1.0 - smoothstep(0.0, 0.6, r));
+    v = (v + sp * 0.2).min(1.0);
+    col = mix3(col, [1.0, 0.9, 0.7], (sp * 0.3).min(1.0));
     (v, col)
 }
 
@@ -129,6 +145,11 @@ pub fn dragon_fire(x: f32, y: f32, t: f32) -> Out {
         v += ember;
         col = mix3(col, [1.0, 0.5, 0.1], (ember * 0.6).min(1.0));
     }
+    // smoke
+    let sm = fbm2(x * 3.0 + t * 0.2, y * 4.0 + 2.0, 3) * 0.5 + 0.5;
+    let sm = sm * 0.12 * (0.5 - y).max(0.0);
+    v = (v + sm).min(1.0);
+    col = mix3(col, [0.3, 0.3, 0.35], (sm * 0.5).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -169,5 +190,9 @@ pub fn comet_storm(x: f32, y: f32, t: f32) -> Out {
     let hg = glow(y - 0.4, 0.15) * 0.2 * (0.6 + 0.4 * (x * 3.0 + t * 0.2).sin().abs());
     v += hg;
     col = mix3(col, [0.4, 0.5, 0.7], (hg * 0.5).min(1.0));
+    // dust
+    let ds = star_dust(x, y, t, 40.0, 59) * 0.15;
+    v = (v + ds * 0.2).min(1.0);
+    col = mix3(col, [0.6, 0.7, 0.9], (ds * 0.3).min(1.0));
     (v.min(1.0), col)
 }
