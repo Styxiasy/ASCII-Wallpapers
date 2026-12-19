@@ -83,6 +83,12 @@ cargo run --release -- --render 25 docs/scene-25.png 1280 720 6.0
 
 # one UI still -> PNG : --ui <tab 0-4> <out.png>
 cargo run --release -- --ui 0 docs/ui-0.png
+
+# convert an image to ASCII art PNG : --image-to-ascii <input> <output> [width] [height]
+cargo run --release -- --image-to-ascii photo.png ascii.png 1280 720
+
+# convert a video to ASCII art frames : --video-to-ascii <input> <output_dir> [width] [height] [fps]
+cargo run --release -- --video-to-ascii clip.mp4 frames 1280 720 30
 ```
 
 Tests:
