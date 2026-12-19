@@ -67,6 +67,10 @@ pub fn snowfall(x: f32, y: f32, t: f32) -> Out {
     let crystal = (x * 60.0 + y * 40.0 - t * 4.0).sin().abs().powf(10.0) * (0.5 - y).max(0.0) * 2.0 * 0.25;
     v = (v + crystal).min(1.0);
     col = mix3(col, [0.9, 0.95, 1.0], (crystal * 0.7).min(1.0));
+    // distant village lights
+    let vl = star_dust(x, y, t * 0.1, 10.0, 71) * 0.15 * smoothstep(0.2, 0.45, y);
+    v = (v + vl).min(1.0);
+    col = mix3(col, [1.0, 0.85, 0.5], (vl * 0.6).min(1.0));
     (v, col)
 }
 
@@ -77,7 +81,7 @@ pub fn nebula_bloom(x: f32, y: f32, t: f32) -> Out {
     let r = (rx * rx + ry * ry).sqrt();
     let w1 = fbm2(rx * 1.8 + 2.0, ry * 1.8 + t * 0.02, 5);
     let w2 = fbm2(rx * 2.6 - t * 0.03, ry * 2.6 + 5.0, 4);
-    let w3 = fbm2(rx * 4.0 + 7.0, ry * 4.0 - t * 0.04, 3) * 0.5 + 0.5;
+    let _w3 = fbm2(rx * 4.0 + 7.0, ry * 4.0 - t * 0.04, 3) * 0.5 + 0.5;
     let n = (w1 * 0.7 + w2 * 0.3 + 0.15).max(0.0);
     let bloom = smoothstep(0.0, 0.75, n) * (1.0 - smoothstep(0.15, 0.95, r) * 0.75);
     let core = glow(r, 0.35) * 0.5;
@@ -85,27 +89,31 @@ pub fn nebula_bloom(x: f32, y: f32, t: f32) -> Out {
     let hue = 0.62 + 0.25 * w2 + 0.10 * (rx * 1.5 + t * 0.05);
     let c1 = hsv(hue, 0.72, 1.0);
     let c2 = hsv(hue + 0.35, 0.85, 1.0);
-    let mut col = mix3(c2, c1, clamp01(w1 + 0.4));
+    let col = mix3(c2, c1, clamp01(w1 + 0.4));
     let st = stars(rx, ry, t, 26.0, 13);
     let dust = star_dust(rx, ry, t, 40.0, 21) * 0.6;
-    let mut v = (0.04 + bloom * 0.62 + core * (0.5 + 0.5 * n) + fil + st * 0.9 + dust * 0.4).min(1.0);
-    let mut col = mix3(mix3(col, [0.95, 0.97, 1.0], (st * 0.9).min(1.0)), [0.85, 0.75, 1.0], (fil * 0.6).min(1.0));
+    let v = (0.04 + bloom * 0.62 + core * (0.5 + 0.5 * n) + fil + st * 0.9 + dust * 0.4).min(1.0);
+    let col = mix3(mix3(col, [0.95, 0.97, 1.0], (st * 0.9).min(1.0)), [0.85, 0.75, 1.0], (fil * 0.6).min(1.0));
     // second nebula cloud layer (deeper)
     let n4 = fbm2(rx * 1.2 + 9.0, ry * 1.2 - t * 0.015, 4) * 0.5 + 0.5;
     let bloom2 = smoothstep(0.2, 0.7, n4) * (1.0 - smoothstep(0.1, 0.85, r)) * 0.4;
-    let mut v = (v + bloom2).min(1.0);
-    let mut col = mix3(col, hsv(hue + 0.5, 0.6, 1.0), (bloom2 * 0.6).min(1.0));
+    let v = (v + bloom2).min(1.0);
+    let col = mix3(col, hsv(hue + 0.5, 0.6, 1.0), (bloom2 * 0.6).min(1.0));
     // motes
     let m = motes(rx, ry, t, 12.0, 31) * 0.3;
-    let mut v = (v + m * 0.15).min(1.0);
-    let mut col = mix3(col, [0.9, 0.85, 1.0], (m * 0.2).min(1.0));
+    let v = (v + m * 0.15).min(1.0);
+    let col = mix3(col, [0.9, 0.85, 1.0], (m * 0.2).min(1.0));
+    // star clusters
+    let sc = stars(rx, ry, t * 0.5, 30.0, 73) * 0.4;
+    let v = (v + sc * 0.2).min(1.0);
+    let col = mix3(col, [0.95, 0.9, 1.0], (sc * 0.3).min(1.0));
     (v, col)
 }
 
 pub fn silk_ribbons(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.04;
     let mut col = [0.03, 0.03, 0.07];
-    for i in 0..9 {
+    for i in 0..5 {
         let fi = i as f32;
         let y0 = -0.30
             + fi * 0.085
@@ -139,6 +147,10 @@ pub fn silk_ribbons(x: f32, y: f32, t: f32) -> Out {
     let back = glow(y.abs(), 0.4) * 0.12 * (0.6 + 0.4 * (x * 3.0 + t * 0.2).sin().abs());
     v = (v + back).min(1.0);
     col = mix3(col, [0.5, 0.4, 0.8], (back * 0.5).min(1.0));
+    // dust motes
+    let dm = motes(x, y, t * 0.6, 16.0, 79) * 0.2;
+    v = (v + dm * 0.15).min(1.0);
+    col = mix3(col, [0.9, 0.85, 1.0], (dm * 0.2).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -182,6 +194,10 @@ pub fn bioluminescent_bay(x: f32, y: f32, t: f32) -> Out {
             v = v * 0.5 + 0.04;
             col = mix3(col, [0.02, 0.10, 0.08], mang.min(1.0));
         }
+        // fish
+        let fish = motes(x, y, t * 0.9, 8.0, 83) * 0.15 * (1.0 - (y - hz).abs() * 0.5);
+        v = (v + fish * 0.2).min(1.0);
+        col = mix3(col, [0.3, 0.9, 0.8], (fish * 0.3).min(1.0));
     }
     (v.min(1.0), col)
 }
@@ -231,6 +247,10 @@ pub fn golden_dunes(x: f32, y: f32, t: f32) -> Out {
     let oasis = smoothstep(0.2, 0.4, (x * 1.5 + t * 0.1).sin().abs()) * smoothstep(0.4, 0.55, y) * 0.12;
     v = (v + oasis).min(1.0);
     col = mix3(col, [0.3, 0.5, 0.4], (oasis * 0.6).min(1.0));
+    // heat shimmer
+    let hs = (x * 40.0 + t * 1.2).sin() * (y * 20.0 - t * 0.5).cos() * 0.05 * smoothstep(0.0, 0.4, y);
+    v = (v + hs.abs()).min(1.0);
+    col = mix3(col, [1.0, 0.9, 0.7], (hs.abs() * 2.0).min(1.0));
     (v, col)
 }
 
@@ -310,5 +330,9 @@ pub fn rain_on_glass(x: f32, y: f32, t: f32) -> Out {
     let street = glow(x - 0.3, 0.25) * 0.18 * (0.5 + 0.5 * (t * 0.4).sin()) * smoothstep(0.5, 0.2, y);
     v = (v + street).min(1.0);
     col = mix3(col, [1.0, 0.85, 0.5], (street * 0.6).min(1.0));
+    // condensation
+    let cd = (x * 30.0 + y * 50.0 + t * 0.3).sin().abs().powf(8.0) * 0.15;
+    v = (v + cd).min(1.0);
+    col = mix3(col, [0.8, 0.9, 1.0], (cd * 0.5).min(1.0));
     (v.min(1.0), col)
 }
