@@ -30,6 +30,11 @@ image-to-ASCII studio and a video exporter.
   the resolution (720p, 1080p, 1440p, 4K), frame rate (24, 30 or 60 fps),
   frame count, JPEG quality and file name. AVI (MJPEG) export is built in;
   MP4 (H.264) export works when `ffmpeg` is on `PATH`.
+- **Set as wallpaper**: render the current scene or converted image to a
+  PNG at the chosen export resolution and apply it as the desktop wallpaper
+  directly from the app. An **AUTO FOLLOW SCENE** toggle re-applies the
+  wallpaper whenever the scene or its parameters change (debounced). Works on
+  Windows, macOS and Linux without unsafe code.
 - **Built to stay light**: a frame-rate cap, optional half-resolution preview,
   a single reusable pixel buffer per frame and Eco mode (5 FPS while another
   window has focus) keep CPU use low during games and other work.
@@ -93,6 +98,7 @@ cargo test --release
 | **Library** (left) | All 58 scenes with a mood marker. Scroll with the mouse wheel or click a scene. `CUSTOM IMAGE` switches to your converted picture. |
 | **Preview** (centre) | Live ASCII wallpaper with a caption strip showing scene, mood, active music track and ambience. |
 | **SCENE** tab | Character set, colour mode, brightness, contrast, motion speed, CRT scanlines, freeze, and `SURPRISE ME`. |
+| **Wallpaper** | `SET AS WALLPAPER` renders the current frame to a PNG and applies it as the desktop background. `AUTO FOLLOW SCENE` re-applies it on scene or parameter changes. |
 | **EXPORT** tab | Resolution, frame rate, format, frame count (`-100`, `-30`, `+30`, `+100`), JPEG quality, file name, output folder. `EXPORT VIDEO` runs in the background with a progress bar and a cancel button. |
 | **AUDIO** tab | Music track selector, auto-track-by-mood toggle, music / ambience / master volume, background sound selector, mute. |
 | **IMAGE** tab | Scan a folder for pictures or type a path, click a file to convert it, set invert and living motion, then `SHOW IN PREVIEW`. |
@@ -145,6 +151,7 @@ src/
   scenes/          58 scene fields (calm1..calm5, eng1..eng5) and registry
   audio/           synthesizer and platform output
   export.rs        AVI writer and MP4 (ffmpeg) export
+  wallpaper.rs     PNG render and OS wallpaper apply (Windows/macOS/Linux)
   image_ascii.rs   secure image loading and ASCII sampling
   security.rs      limits, path/name sanitising, settings file handling
   mathx.rs         noise, palettes and helpers for the scene fields
