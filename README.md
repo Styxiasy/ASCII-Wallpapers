@@ -1,17 +1,40 @@
 # ASCII Wallpapers
 
-Animated ASCII-art wallpapers, built in Rust. 58 handcrafted scenes render as
+Animated ASCII-art wallpapers, built in Rust. 60 handcrafted scenes render as
 coloured text in real time, with generated music and scene ambience, an
 image-to-ASCII studio and a video exporter.
 
+**Current release: v1.5.0**
+
 ![ASCII Wallpapers main window](docs/ui-0.png)
+
+## What's new in 1.5
+
+- **Denser glyph grid**: every scene is drawn on a 7x8 cell grid (a trimmed 8x8
+  glyph), about 28% more cells on screen, and the default **Detail** character
+  set is sorted by real glyph ink so brightness steps stay even.
+- **Two new signature scenes**: **Dreamcore Sparkler** (calm) and
+  **Winter & Spring Falls** (calm), both with layered scenery, particles and
+  water.
+- **Richer older scenes**: the 20 simplest scenes gained content that fits each
+  one, not just denser characters. New clouds, water, boats, balloons, birds,
+  skylines, neon signs, rain, steam, lasers, circuit traces, chess pieces,
+  lava and space scenery.
+- **Fresh previews**: all README scenes, the contact sheet and the UI stills
+  were re-rendered for this release.
+
+| | | |
+|---|---|---|
+| ![Cloud Drift](docs/scene-4.png) | ![Warp Drive](docs/scene-32.png) | ![Neon Rain](docs/scene-33.png) |
+| ![Cyber Circuit](docs/scene-34.png) | ![Laser Horizon](docs/scene-35.png) | ![Arcade Rush](docs/scene-36.png) |
+| ![Pulse Rings](docs/scene-46.png) | ![Dreamcore Sparkler](docs/scene-29.png) | ![Winter & Spring Falls](docs/scene-30.png) |
 
 ## Highlights
 
-- **58 animated wallpapers** (29 calm, 29 energetic). Every scene is a pure
+- **60 animated wallpapers** (31 calm, 29 energetic). Every scene is a pure
   function of position and time, so motion is smooth at any resolution and any
   frame rate.
-- **Six character sets** (Classic, Dense, Minimal, Binary, Bubbles, Shade),
+- **Six character sets** (Detail, Classic, Minimal, Binary, Bubbles, Shade),
   **six colour modes** (Scene colour, Mono, Phosphor, Amber, Ice, Vapor) and
   live brightness, contrast and speed controls.
 - **Generated soundtrack**: six procedural music tracks. Calm scenes get
@@ -43,14 +66,15 @@ image-to-ASCII studio and a video exporter.
   dimension limits, sanitised export names and clamped settings. See
   [SECURITY.md](SECURITY.md).
 
-![Contact sheet of all 58 scenes](docs/contact-sheet.png)
+![Contact sheet of all 60 scenes](docs/contact-sheet.png)
 
 ## A few scenes
 
 | | |
 |---|---|
 | ![Nebula Bloom](docs/scene-7.png) | ![Midnight City](docs/scene-25.png) |
-| ![Equalizer Wall](docs/scene-40.png) | ![Black Hole](docs/scene-56.png) |
+| ![Equalizer Wall](docs/scene-42.png) | ![Black Hole](docs/scene-58.png) |
+| ![Dreamcore Sparkler](docs/scene-29.png) | ![Winter & Spring Falls](docs/scene-30.png) |
 
 ## Download
 
@@ -59,6 +83,8 @@ Windows builds are attached to the
 
 - `ASCII-Wallpapers.exe` (portable, no installer)
 - `SHA256SUMS.txt`
+
+The v1.5.0 Windows archive is `ASCII-Wallpapers-v1.5.0-windows-x64.zip`.
 
 On Windows, the app plays music and ambience through the default audio output
 device. On other platforms, the preview, export and image studio work the
@@ -79,7 +105,7 @@ Headless render modes (used by CI as a smoke test, handy for thumbnails):
 cargo run --release -- --contact-sheet docs/contact-sheet.png
 
 # one scene -> PNG : --render <scene index> <out.png> [width] [height] [time]
-cargo run --release -- --render 25 docs/scene-25.png 1280 720 6.0
+cargo run --release -- --render 25 docs/scene-25.png 960 540 6.0
 
 # one UI still -> PNG : --ui <tab 0-4> <out.png>
 cargo run --release -- --ui 0 docs/ui-0.png
@@ -101,7 +127,7 @@ cargo test --release
 
 | Area | What it does |
 |---|---|
-| **Library** (left) | All 58 scenes with a mood marker. Scroll with the mouse wheel or click a scene. `CUSTOM IMAGE` switches to your converted picture. |
+| **Library** (left) | All 60 scenes with a mood marker. Scroll with the mouse wheel or click a scene. `CUSTOM IMAGE` switches to your converted picture. |
 | **Preview** (centre) | Live ASCII wallpaper with a caption strip showing scene, mood, active music track and ambience. |
 | **SCENE** tab | Character set, colour mode, brightness, contrast, motion speed, CRT scanlines, freeze, and `SURPRISE ME`. |
 | **Wallpaper** | `SET AS WALLPAPER` renders the current frame to a PNG and applies it as the desktop background. `AUTO FOLLOW SCENE` re-applies it on scene or parameter changes. |
@@ -125,11 +151,12 @@ Windows, or `$XDG_CONFIG_HOME/ascii-wallpapers/settings.json` elsewhere.
 ## How it is built
 
 - **Rendering** (`src/canvas.rs`, `src/scenes/`): each scene is a small
-  mathematical field returning brightness and colour for every cell of an
-  8x12 pixel character grid. The renderer maps brightness to a character ramp,
-  paints a tinted cell background and blits an 8x8 bitmap glyph
-  (`font8x8`). No GPU, shaders or heavy UI toolkit are involved; the window
-  and input come from `minifb`.
+  mathematical field returning brightness and colour for every cell of a
+  7x8 pixel character grid (a trimmed 8x8 glyph). The renderer maps brightness
+  to a character ramp, paints a tinted cell background and blits an 8x8 bitmap
+  glyph (`font8x8`). The default Detail ramp is sorted by actual glyph ink so
+  tone steps stay even. No GPU, shaders or heavy UI toolkit are involved; the
+  window and input come from `minifb`.
 - **Audio** (`src/audio/synth.rs`): a deterministic stereo synthesiser with
   polyBLEP oscillators, ADSR envelopes, one-pole filters, a 16th-note
   sequencer, scheduled drums, and procedural ambience generators. The UI
@@ -154,7 +181,7 @@ src/
   panels_media.rs  EXPORT and IMAGE tabs
   ui.rs            immediate-mode widgets
   canvas.rs        ASCII grid renderer and colour modes
-  scenes/          58 scene fields (calm1..calm5, eng1..eng5) and registry
+  scenes/          60 scene fields (calm1..calm5, eng1..eng5, season) and registry
   audio/           synthesizer and platform output
   export.rs        AVI writer and MP4 (ffmpeg) export
   wallpaper.rs     PNG render and OS wallpaper apply (Windows/macOS/Linux)
