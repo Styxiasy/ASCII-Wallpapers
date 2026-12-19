@@ -12,6 +12,7 @@ pub mod eng2;
 pub mod eng3;
 pub mod eng4;
 pub mod eng5;
+pub mod season;
 pub mod custom;
 
 use crate::mathx::*;
@@ -132,6 +133,8 @@ pub static SCENES: &[Scene] = &[
     scene!(calm5, campfire_glow, "Campfire Glow", Calm, Fire),
     scene!(calm5, clockwork, "Clockwork Universe", Calm, None),
     scene!(calm5, koi_pond, "Koi Pond", Calm, Ocean),
+    scene!(calm5, dreamcore_sparkler, "Dreamcore Sparkler", Calm, Fire),
+    scene!(season, winter_spring_falls, "Winter & Spring Falls", Calm, Ocean),
     // ---- Energetic: fast, bright, rhythmic ----
     scene!(eng1, synth_grid, "Synth Grid", Energetic, None),
     scene!(eng1, warp_drive, "Warp Drive", Energetic, Space),
