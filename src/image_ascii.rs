@@ -72,7 +72,7 @@ impl CustomArt {
 }
 
 /// Number of text rows needed for `cols` columns so the picture keeps its
-/// aspect ratio with 8x12 cells.
+/// aspect ratio with 7x8 cells.
 pub fn fit_rows(cols: usize, img_w: u32, img_h: u32) -> usize {
     if img_w == 0 {
         return 1;

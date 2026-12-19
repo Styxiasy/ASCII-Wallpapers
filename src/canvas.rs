@@ -1,23 +1,26 @@
 //! ASCII frame renderer: turns a scene field (or a converted image) into
 //! coloured glyphs on a 32-bit pixel buffer.
 //!
-//! Cell geometry is fixed: 8 px wide, 12 px tall (an 8x8 glyph with a 4 px
-//! leading gap), which gives the classic terminal look at any resolution.
+//! Cell geometry is fixed: 7 px wide, 8 px tall (a trimmed 8x8 glyph with
+//! its empty right column removed), which shows many more cells of detail.
+
+use std::sync::OnceLock;
 
 use font8x8::{UnicodeFonts, BASIC_FONTS};
 
 use crate::image_ascii::CustomArt;
 use crate::scenes::Field;
 
-pub const CELL_W: usize = 8;
-pub const CELL_H: usize = 12;
+pub const CELL_W: usize = 7;
+pub const CELL_H: usize = 8;
 
 pub const BG_BASE: u32 = 0x0005_060A;
 
-/// Character ramps from sparse (dark) to dense (bright).
+/// Character ramps from sparse (dark) to dense (bright). The Detail ramp is
+/// sorted by real glyph ink at runtime, so brightness steps stay even.
 pub const RAMPS: &[(&str, &str)] = &[
+    ("Detail", " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"),
     ("Classic", " .:-=+*#%@"),
-    ("Dense", " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"),
     ("Minimal", " .:#@"),
     ("Binary", " 01"),
     ("Bubbles", " .oO@"),
@@ -94,8 +97,37 @@ fn shape(v: f32, p: &RenderParams) -> f32 {
     (c * p.brightness).clamp(0.0, 1.0).powf(0.85)
 }
 
+/// Number of lit pixels in one glyph. Used to order the Detail ramp by real
+/// visual density instead of relying only on the hand-written order.
+fn glyph_ink(ch: u8) -> u32 {
+    let g = match BASIC_FONTS.get(ch as char) {
+        Some(g) => g,
+        None => return 0,
+    };
+    g.iter().map(|row| row.count_ones()).sum()
+}
+
+fn detail_ramp() -> &'static [u8] {
+    static DETAIL: OnceLock<Vec<u8>> = OnceLock::new();
+    DETAIL.get_or_init(|| {
+        let src = RAMPS[0].1.as_bytes();
+        let mut glyphs: Vec<(u32, usize, u8)> = src
+            .iter()
+            .enumerate()
+            .map(|(i, &ch)| (glyph_ink(ch), i, ch))
+            .collect();
+        glyphs.sort_by_key(|&(ink, i, _)| (ink, i));
+        glyphs.into_iter().map(|(_, _, ch)| ch).collect()
+    })
+}
+
 fn ramp_bytes(p: &RenderParams) -> &'static [u8] {
-    RAMPS[p.ramp.min(RAMPS.len() - 1)].1.as_bytes()
+    let idx = p.ramp.min(RAMPS.len() - 1);
+    if idx == 0 {
+        detail_ramp()
+    } else {
+        RAMPS[idx].1.as_bytes()
+    }
 }
 
 /// Paint one cell: background block + 8x8 glyph. `cx`/`cy` are grid coords.
@@ -122,13 +154,13 @@ fn paint_cell(
         Some(g) => g,
         None => return,
     };
-    let gy = py + 2;
+    let gy = py + (CELL_H - 8) / 2;
     for (ry, bits) in g.iter().enumerate() {
         if *bits == 0 {
             continue;
         }
-        let row = &mut pixels[(gy + ry) * w + px..(gy + ry) * w + px + 8];
-        for rx in 0..8 {
+        let row = &mut pixels[(gy + ry) * w + px..(gy + ry) * w + px + CELL_W];
+        for rx in 0..CELL_W {
             if (*bits >> rx) & 1 != 0 {
                 row[rx] = fg;
             }
