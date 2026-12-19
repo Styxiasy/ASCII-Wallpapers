@@ -364,6 +364,28 @@ impl App {
             self.select_scene(idx);
         }
         y += 44;
+        // desktop wallpaper: the app renders and applies it itself
+        let label = if self.wp_busy { "APPLYING WALLPAPER..." } else { "SET AS WALLPAPER" };
+        if ui.button(x, y, w, 32, label, self.wp_busy) {
+            if !self.wp_busy {
+                self.start_wallpaper();
+            }
+        }
+        y += 36;
+        if ui.toggle(x, y, w, "AUTO FOLLOW SCENE", self.set.wallpaper_auto) {
+            self.set.wallpaper_auto = !self.set.wallpaper_auto;
+            if self.set.wallpaper_auto {
+                self.auto_wp_timer = 0.5;
+            } else {
+                self.auto_wp_timer = 0.0;
+            }
+            self.dirty();
+        }
+        y += 26;
+        ui.text_clip(x, y, x + w, "Renders at the export resolution to", C_FAINT);
+        y += 16;
+        ui.text_clip(x, y, x + w, "the app config folder, then applies it.", C_FAINT);
+        y += 20;
         let calm = SCENES.iter().filter(|s| s.mood == Mood::Calm).count();
         let info = format!("{} scenes: {} calm, {} energetic", SCENES.len(), calm, SCENES.len() - calm);
         ui.text_clip(x, y, x + w, &info, C_FAINT);
