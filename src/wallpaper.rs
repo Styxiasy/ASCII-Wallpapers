@@ -15,8 +15,9 @@ pub fn wallpaper_dir() -> PathBuf {
     security::config_dir().join("wallpaper")
 }
 
-/// Render the current view to a PNG inside the config folder. Returns the path.
-pub fn render_png(
+/// Render the current view to `path`. Returns the path.
+fn render_to_path(
+    path: PathBuf,
     scene: usize,
     custom: Option<&CustomArt>,
     params: &RenderParams,
@@ -24,9 +25,9 @@ pub fn render_png(
     time: f32,
 ) -> Result<PathBuf, String> {
     let (w, h, _) = security::RESOLUTIONS[security::clamp_resolution(res_idx)];
-    let dir = wallpaper_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create wallpaper folder: {e}"))?;
-    let path = dir.join("ascii_wallpaper.png");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Cannot create folder: {e}"))?;
+    }
     let w = w as usize;
     let h = h as usize;
     let mut pixels = vec![0u32; w * h];
@@ -43,9 +44,34 @@ pub fn render_png(
         rgb.push((p & 0xff) as u8);
     }
     let img = image::RgbImage::from_raw(w as u32, h as u32, rgb).ok_or("Bad image buffer.")?;
-    img.save(&path).map_err(|e| format!("Cannot write wallpaper: {e}"))?;
-    let _ = time;
+    img.save(&path).map_err(|e| format!("Cannot write image: {e}"))?;
     Ok(path)
+}
+
+/// Render the current view to a PNG inside the config folder. Returns the path.
+pub fn render_png(
+    scene: usize,
+    custom: Option<&CustomArt>,
+    params: &RenderParams,
+    res_idx: usize,
+    time: f32,
+) -> Result<PathBuf, String> {
+    let path = wallpaper_dir().join("ascii_wallpaper.png");
+    render_to_path(path, scene, custom, params, res_idx, time)
+}
+
+/// Render the current view to a PNG in `dir`. Returns the path.
+pub fn export_png(
+    scene: usize,
+    custom: Option<&CustomArt>,
+    params: &RenderParams,
+    res_idx: usize,
+    time: f32,
+    dir: &std::path::Path,
+    stem: &str,
+) -> Result<PathBuf, String> {
+    let path = security::export_path(dir, stem, "png");
+    render_to_path(path, scene, custom, params, res_idx, time)
 }
 
 /// Apply `path` as the desktop wallpaper on the current platform.
@@ -64,11 +90,8 @@ if (-not [AwWallpaper]::SystemParametersInfo(20, 0, $p, 3)) { exit 2 }
         let mut cmd = Command::new("powershell");
         cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]);
         cmd.env("AW_WALLPAPER_PATH", path);
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
         let out = cmd.output().map_err(|e| format!("Cannot run PowerShell: {e}"))?;
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);

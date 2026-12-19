@@ -42,6 +42,7 @@ pub struct RenderParams {
     pub speed: f32,
     pub custom_invert: bool,
     pub custom_anim: bool,
+    pub parallax: bool,
 }
 
 impl Default for RenderParams {
@@ -54,6 +55,7 @@ impl Default for RenderParams {
             speed: 1.0,
             custom_invert: false,
             custom_anim: true,
+            parallax: true,
         }
     }
 }
@@ -166,9 +168,17 @@ pub fn render_field_into(
     let inv_h = 1.0 / rh as f32;
     let cm = p.color_mode.min(COLOR_MODES.len() - 1);
     for cy in 0..rows {
-        let y = ((cy as f32 + 0.5) * CELL_H as f32) * inv_h - 0.5;
+        let y0 = ((cy as f32 + 0.5) * CELL_H as f32) * inv_h - 0.5;
         for cx in 0..cols {
-            let x = ((cx as f32 + 0.5) * CELL_W as f32) * inv_h - asp * 0.5;
+            let x0 = ((cx as f32 + 0.5) * CELL_W as f32) * inv_h - asp * 0.5;
+            let (x, y) = if p.parallax {
+                (
+                    x0 + 0.03 * (t * 0.07).sin() * (1.0 - (y0 + 0.5)),
+                    y0 + 0.015 * (t * 0.05).cos(),
+                )
+            } else {
+                (x0, y0)
+            };
             let (raw_v, raw_c) = f(x, y, t);
             let v = shape(raw_v, p);
             let col = apply_color_mode(cm, v, raw_c);
@@ -227,6 +237,10 @@ pub fn render_custom_into(
                 let sweep = (u + v * 0.6 - t * 0.12).rem_euclid(1.6);
                 shine = (-(sweep * 9.0).powi(2)).exp() * 0.35;
                 v = (v + 0.006 * (t * 0.35 + u * 3.0).sin()).clamp(0.0, 1.0);
+            }
+            if p.parallax {
+                u = (u + 0.01 * (t * 0.07).sin()).clamp(0.0, 1.0);
+                v = (v + 0.006 * (t * 0.05).cos()).clamp(0.0, 1.0);
             }
             let rgb = art.sample(u, v);
             let mut r = rgb[0] as f32 / 255.0;

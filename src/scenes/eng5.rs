@@ -1,7 +1,7 @@
 //! Energetic scenes, part 5.
 
 use crate::mathx::*;
-use crate::scenes::{motes, star_dust, stars, water_glints, Out};
+use crate::scenes::{motes, star_dust, stars, Out};
 
 pub fn hyper_chessboard(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.06;
@@ -17,6 +17,10 @@ pub fn hyper_chessboard(x: f32, y: f32, t: f32) -> Out {
     let gl = grid.powf(4.0) * 0.4;
     v += gl;
     col = mix3(col, [0.8, 0.9, 1.0], (gl * 0.6).min(1.0));
+    // pieces
+    let pc = motes(x, y, t * 0.5, 4.0, 81) * 0.1;
+    v = (v + pc * 0.2).min(1.0);
+    col = mix3(col, [1.0, 0.9, 0.5], (pc * 0.3).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -25,13 +29,17 @@ pub fn molten_core(x: f32, y: f32, t: f32) -> Out {
     let n = fbm2(x * 4.0 + t * 0.3, y * 4.0 - t * 0.2, 5);
     let core = glow(r, 0.15) * 1.0;
     let flow = smoothstep(0.4, 0.75, n) * smoothstep(0.9, 0.2, r) * 0.7;
-    let mut v = (0.10 + core * 0.8 + flow).min(1.0);
-    let mut col = mix3([0.12, 0.04, 0.02], [1.0, 0.4, 0.1], (flow * 0.9).min(1.0));
-    let mut col = mix3(col, [1.0, 0.9, 0.5], (core * 0.8).min(1.0));
+    let v = (0.10 + core * 0.8 + flow).min(1.0);
+    let col = mix3([0.12, 0.04, 0.02], [1.0, 0.4, 0.1], (flow * 0.9).min(1.0));
+    let col = mix3(col, [1.0, 0.9, 0.5], (core * 0.8).min(1.0));
     let sp = (x * 60.0 + y * 40.0 + t * 2.0).sin().abs().powf(12.0) * smoothstep(0.2, 0.0, r) * 0.3;
-    let mut v = (v + sp).min(1.0);
-    let mut col = mix3(col, [1.0, 1.0, 0.8], sp.min(1.0));
-    (v, col)
+    let v = (v + sp).min(1.0);
+    let col = mix3(col, [1.0, 1.0, 0.8], sp.min(1.0));
+    // lava bubbles
+    let lb = motes(x, y, t * 0.8, 8.0, 83) * 0.1 * smoothstep(0.3, 0.0, r);
+    let vv = (v + lb * 0.2).min(1.0);
+    let cc = mix3(col, [1.0, 0.6, 0.2], (lb * 0.3).min(1.0));
+    (vv, cc)
 }
 
 pub fn star_forge(x: f32, y: f32, t: f32) -> Out {
@@ -50,6 +58,10 @@ pub fn star_forge(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 28.0, 3) * (1.0 - smoothstep(0.0, 0.9, r)) * 0.5;
     v = (v + st).min(1.0);
     col = mix3(col, [0.8, 0.85, 1.0], (st * 0.5).min(1.0));
+    // forge sparks
+    let fs = motes(x, y, t * 1.5, 12.0, 87) * 0.15 * (0.5 - r).max(0.0);
+    v = (v + fs * 0.25).min(1.0);
+    col = mix3(col, [1.0, 0.8, 0.4], (fs * 0.35).min(1.0));
     (v, col)
 }
 
@@ -58,21 +70,25 @@ pub fn black_hole(x: f32, y: f32, t: f32) -> Out {
     let ang = y.atan2(x);
     let spin = ang - t * 0.8;
     let disk = glow((r - 0.4).abs(), 0.09) * (0.5 + 0.5 * (spin * 6.0).sin().abs()) * 0.7;
-    let mut v = (0.06 + disk * (1.0 - smoothstep(0.0, 0.12, r)) + 0.05 * (1.0 - smoothstep(0.0, 0.12, r))).min(1.0);
-    let mut col = mix3([0.02, 0.02, 0.06], [0.95, 0.6, 0.2], (disk * 0.9).min(1.0));
+    let v = (0.06 + disk * (1.0 - smoothstep(0.0, 0.12, r)) + 0.05 * (1.0 - smoothstep(0.0, 0.12, r))).min(1.0);
+    let col = mix3([0.02, 0.02, 0.06], [0.95, 0.6, 0.2], (disk * 0.9).min(1.0));
     let st = stars(x, y, t, 26.0, 21) * smoothstep(0.15, 0.9, r) * 0.7;
-    let mut v = (v + st).min(1.0);
-    let mut col = mix3(col, [0.8, 0.85, 1.0], (st * 0.6).min(1.0));
+    let v = (v + st).min(1.0);
+    let col = mix3(col, [0.8, 0.85, 1.0], (st * 0.6).min(1.0));
     let photon = glow((r - 0.16).abs(), 0.015) * (0.6 + 0.4 * (spin * 12.0).sin().abs()) * 0.5;
-    let mut v = (v + photon).min(1.0);
-    let mut col = mix3(col, [1.0, 0.9, 0.7], (photon * 0.7).min(1.0));
+    let v = (v + photon).min(1.0);
+    let col = mix3(col, [1.0, 0.9, 0.7], (photon * 0.7).min(1.0));
     let lens = smoothstep(0.12, 0.35, r) * (1.0 - smoothstep(0.35, 0.7, r)) * (0.3 + 0.7 * (spin * 8.0).sin().abs()) * 0.25;
-    let mut v = (v + lens).min(1.0);
-    let mut col = mix3(col, [0.7, 0.75, 1.0], (lens * 0.5).min(1.0));
+    let v = (v + lens).min(1.0);
+    let col = mix3(col, [0.7, 0.75, 1.0], (lens * 0.5).min(1.0));
     let m = motes(x, y, t, 16.0, 13) * smoothstep(0.12, 0.9, r) * 0.3;
-    let mut v = (v + m * 0.15).min(1.0);
-    let mut col = mix3(col, [0.6, 0.7, 1.0], (m * 0.2).min(1.0));
-    (v, col)
+    let v = (v + m * 0.15).min(1.0);
+    let col = mix3(col, [0.6, 0.7, 1.0], (m * 0.2).min(1.0));
+    // accretion sparks
+    let asp = star_dust(x, y, t * 0.6, 12.0, 91) * smoothstep(0.2, 0.6, r) * 0.1;
+    let vv = (v + asp * 0.2).min(1.0);
+    let cc = mix3(col, [1.0, 0.7, 0.3], (asp * 0.3).min(1.0));
+    (vv, cc)
 }
 
 pub fn digital_tide(x: f32, y: f32, t: f32) -> Out {
@@ -91,5 +107,9 @@ pub fn digital_tide(x: f32, y: f32, t: f32) -> Out {
     let st = star_dust(x, y, t, 24.0, 5) * 0.2;
     v = (v + st).min(1.0);
     col = mix3(col, [0.5, 0.7, 1.0], (st * 0.4).min(1.0));
+    // data bits
+    let db = motes(x, y, t * 1.2, 16.0, 93) * 0.12;
+    v = (v + db * 0.2).min(1.0);
+    col = mix3(col, [0.4, 1.0, 0.8], (db * 0.3).min(1.0));
     (v.min(1.0), col)
 }
