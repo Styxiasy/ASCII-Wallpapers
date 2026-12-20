@@ -4,11 +4,11 @@ Animated ASCII-art wallpapers, built in Rust. 60 handcrafted scenes render as
 coloured text in real time, with generated music and scene ambience, an
 image-to-ASCII studio and a video exporter.
 
-**Current release: v1.5.0**
+**Current release: v1.6.0**
 
 ![ASCII Wallpapers main window](docs/ui-0.png)
 
-## What's new in 1.5
+## What's new in 1.6
 
 - **Denser glyph grid**: every scene is drawn on a 7x8 cell grid (a trimmed 8x8
   glyph), about 28% more cells on screen, and the default **Detail** character
@@ -84,7 +84,7 @@ Windows builds are attached to the
 - `ASCII-Wallpapers.exe` (portable, no installer)
 - `SHA256SUMS.txt`
 
-The v1.5.0 Windows archive is `ASCII-Wallpapers-v1.5.0-windows-x64.zip`.
+The v1.6.0 Windows archive is `ASCII-Wallpapers-v1.6.0-windows-x64.zip`.
 
 On Windows, the app plays music and ambience through the default audio output
 device. On other platforms, the preview, export and image studio work the
