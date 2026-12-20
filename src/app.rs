@@ -60,6 +60,7 @@ pub struct Settings {
     pub custom_mode: bool,
     pub wallpaper_auto: bool,
     pub parallax: bool,
+    pub reduced_motion: bool,
     pub live_wallpaper: bool,
     pub auto_export: bool,
     // ui
@@ -112,6 +113,7 @@ impl Default for Settings {
             custom_mode: false,
             wallpaper_auto: false,
             parallax: true,
+            reduced_motion: false,
             live_wallpaper: false,
             auto_export: false,
             tab: 0,
@@ -177,6 +179,7 @@ impl Settings {
             custom_invert: self.custom_invert,
             custom_anim: self.custom_anim,
             parallax: self.parallax,
+            reduced_motion: self.reduced_motion,
         }
     }
 }

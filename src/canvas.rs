@@ -46,6 +46,7 @@ pub struct RenderParams {
     pub custom_invert: bool,
     pub custom_anim: bool,
     pub parallax: bool,
+    pub reduced_motion: bool,
 }
 
 impl Default for RenderParams {
@@ -59,6 +60,7 @@ impl Default for RenderParams {
             custom_invert: false,
             custom_anim: true,
             parallax: true,
+            reduced_motion: false,
         }
     }
 }
@@ -199,11 +201,12 @@ pub fn render_field_into(
     let asp = rw as f32 / rh as f32;
     let inv_h = 1.0 / rh as f32;
     let cm = p.color_mode.min(COLOR_MODES.len() - 1);
+    let parallax = p.parallax && !p.reduced_motion;
     for cy in 0..rows {
         let y0 = ((cy as f32 + 0.5) * CELL_H as f32) * inv_h - 0.5;
         for cx in 0..cols {
             let x0 = ((cx as f32 + 0.5) * CELL_W as f32) * inv_h - asp * 0.5;
-            let (x, y) = if p.parallax {
+            let (x, y) = if parallax {
                 (
                     x0 + 0.03 * (t * 0.07).sin() * (1.0 - (y0 + 0.5)),
                     y0 + 0.015 * (t * 0.05).cos(),
@@ -260,8 +263,10 @@ pub fn render_custom_into(
         for cx in 0..cols {
             let mut u = (cx as f32 + 0.5) / cols as f32;
             let mut v = (cy as f32 + 0.5) / rows as f32;
+            let custom_anim = p.custom_anim && !p.reduced_motion;
+            let parallax = p.parallax && !p.reduced_motion;
             let mut shine = 0.0f32;
-            if p.custom_anim {
+            if custom_anim {
                 // Living picture: gentle horizontal shimmer + light sweep.
                 let amp = 0.0045 * (1.0 + 2.0 * v);
                 let du = amp * ((v * 5.0 + t * 0.55) * std::f32::consts::TAU).sin();
@@ -270,7 +275,7 @@ pub fn render_custom_into(
                 shine = (-(sweep * 9.0).powi(2)).exp() * 0.35;
                 v = (v + 0.006 * (t * 0.35 + u * 3.0).sin()).clamp(0.0, 1.0);
             }
-            if p.parallax {
+            if parallax {
                 u = (u + 0.01 * (t * 0.07).sin()).clamp(0.0, 1.0);
                 v = (v + 0.006 * (t * 0.05).cos()).clamp(0.0, 1.0);
             }

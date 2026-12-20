@@ -517,6 +517,11 @@ impl App {
             self.dirty();
         }
         y += 30;
+        if ui.toggle(x, y, w, "REDUCED MOTION", self.set.reduced_motion) {
+            self.set.reduced_motion = !self.set.reduced_motion;
+            self.dirty();
+        }
+        y += 30;
         // live stats card
         let rows = [
             ("PREVIEW GRID", format!("{} x {}", self.preview_w, self.preview_h)),

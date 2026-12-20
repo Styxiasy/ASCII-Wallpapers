@@ -18,8 +18,6 @@ mod audio;
 mod canvas;
 mod export;
 mod font;
-#[cfg(feature = "gpu")]
-mod gpu;
 mod image_ascii;
 mod mathx;
 mod panels;
@@ -51,6 +49,17 @@ fn save_png(pixels: &[u32], w: usize, h: usize, path: &str) -> Result<(), String
     }
     let img = image::RgbImage::from_raw(w as u32, h as u32, rgb).ok_or("Bad image buffer.")?;
     img.save(path).map_err(|e| format!("Cannot write {path}: {e}"))
+}
+
+fn hash_pixels(pixels: &[u32]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for p in pixels {
+        for b in p.to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+    }
+    h
 }
 
 fn render_scene_pixels(scene: usize, w: usize, h: usize, t: f32) -> Vec<u32> {
@@ -266,6 +275,16 @@ fn main() {
         }
         return;
     }
+    if args.len() >= 2 && args[1] == "--scene-hashes" {
+        let w: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(128);
+        let h: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(72);
+        let t: f32 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(8.0);
+        for i in 0..scenes::SCENES.len() {
+            let pixels = render_scene_pixels(i, w, h, t);
+            out_line(&format!("{i} {}", hash_pixels(&pixels)));
+        }
+        return;
+    }
     if args.len() >= 4 && args[1] == "--render" {
         let scene: usize = args[2].parse().unwrap_or(0);
         let w: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(1280);
@@ -317,16 +336,50 @@ fn main() {
         }
         return;
     }
-    #[cfg(feature = "gpu")]
-    if args.len() >= 3 && args[1] == "--gpu-render" {
-        let w: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(640);
-        let h: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(360);
-        let t: f32 = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(4.0);
-        if let Err(e) = gpu::render_png(w, h, t, &args[2]) {
-            err_line(&format!("gpu render failed: {e}"));
+    if args.len() >= 4 && args[1] == "--export-video" {
+        let scene: usize = args[2].parse().unwrap_or(0);
+        let output = args[3].as_str();
+        let frames: u32 = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(60);
+        let format = if output.ends_with(".mp4") {
+            crate::export::ExportFormat::Mp4
+        } else {
+            crate::export::ExportFormat::Avi
+        };
+        let dir = std::path::Path::new(output)
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let stem = std::path::Path::new(output)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("export");
+        let params = canvas::RenderParams::default();
+        let job = crate::export::build_job(
+            dir,
+            stem,
+            format,
+            scene,
+            None,
+            params,
+            0,
+            0,
+            frames,
+            85,
+            0.0,
+        );
+        let progress = crate::export::spawn_export(job);
+        for _ in 0..100000 {
+            if progress.is_finished() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        if let Some(e) = progress.take_error() {
+            err_line(&format!("export failed: {e}"));
             std::process::exit(1);
         }
-        out_line(&format!("gpu rendered {w}x{h} -> {}", args[2]));
+        if let Some(p) = progress.take_path() {
+            out_line(&format!("exported -> {}", p.display()));
+        }
         return;
     }
     if let Err(e) = app::run() {
@@ -345,6 +398,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn all_scenes_render_stably() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let path = std::path::Path::new(manifest).join("tests/scene_hashes.txt");
+        let data = std::fs::read_to_string(&path)
+            .expect("tests/scene_hashes.txt missing; run --scene-hashes to regenerate");
+        let mut expected: std::collections::BTreeMap<usize, u64> = std::collections::BTreeMap::new();
+        for line in data.lines() {
+            let mut parts = line.split_whitespace();
+            let idx: usize = parts.next().unwrap().parse().unwrap();
+            let hash: u64 = parts.next().unwrap().parse().unwrap();
+            expected.insert(idx, hash);
+        }
+        let w = 128usize;
+        let h = 72usize;
+        let t = 8.0f32;
+        for i in 0..scenes::SCENES.len() {
+            let pixels = render_scene_pixels(i, w, h, t);
+            let hsh = hash_pixels(&pixels);
+            if let Some(&exp) = expected.get(&i) {
+                assert_eq!(hsh, exp, "scene {i} hash changed");
+            } else {
+                panic!("missing expected hash for scene {i}");
+            }
+        }
     }
 
     #[test]
