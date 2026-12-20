@@ -6,7 +6,8 @@
 //! Headless render modes (also used by CI as a smoke test):
 //!   ascii-wallpapers --contact-sheet out.png
 //!   ascii-wallpapers --render <scene> out.png [width] [height] [time]
-//!   ascii-wallpapers --ui <tab> out.png
+//!   ascii-wallpapers --pixel <scene> out.png [width] [height] [time] [palette] [size]
+//!   ascii-wallpapers --ui <tab> out.png [pixel [palette] [scene]]
 //!   ascii-wallpapers --image-to-ascii <input> [output] [width] [height]
 //!   ascii-wallpapers --video-to-ascii <input> <output_dir> [width] [height] [fps]
 
@@ -63,11 +64,47 @@ fn hash_pixels(pixels: &[u32]) -> u64 {
 }
 
 fn render_scene_pixels(scene: usize, w: usize, h: usize, t: f32) -> Vec<u32> {
+    let params = canvas::RenderParams::default();
+    render_scene_with(scene, &params, w, h, t)
+}
+
+fn render_scene_with(scene: usize, params: &canvas::RenderParams, w: usize, h: usize, t: f32) -> Vec<u32> {
     let mut pixels = vec![0u32; w * h];
     let f = scenes::SCENES[scene.min(scenes::SCENES.len() - 1)].f;
-    let params = canvas::RenderParams::default();
-    canvas::render_field(f, &params, &mut pixels, w, h, t);
+    canvas::render_field(f, params, &mut pixels, w, h, t);
     pixels
+}
+
+/// Palette index from a name ("pico", "sweetie", "gameboy", "vapor"
+/// or "scene") or a plain index.
+fn palette_arg(s: &str) -> usize {
+    let n = canvas::PIXEL_PALETTES.len();
+    if let Ok(i) = s.parse::<usize>() {
+        return i.min(n - 1);
+    }
+    let key = s.to_ascii_lowercase().replace(['-', ' ', '_'], "");
+    for (i, (name, _)) in canvas::PIXEL_PALETTES.iter().enumerate() {
+        let name = name.to_ascii_lowercase().replace([' ', '_'], "");
+        if name.starts_with(&key) {
+            return i;
+        }
+    }
+    0
+}
+
+/// Pixel block size index from a name ("fine", "classic", "chunky") or index.
+fn pixel_size_arg(s: &str) -> usize {
+    if let Ok(i) = s.parse::<usize>() {
+        return i.min(canvas::PIXEL_SIZES.len() - 1);
+    }
+    let lo = s.to_ascii_lowercase();
+    if lo.starts_with('f') {
+        0
+    } else if lo.starts_with("ch") {
+        2
+    } else {
+        1
+    }
 }
 
 fn contact_sheet(path: &str) -> Result<(), String> {
@@ -302,9 +339,39 @@ fn main() {
         ));
         return;
     }
+    if args.len() >= 4 && args[1] == "--pixel" {
+        let scene: usize = args[2].parse().unwrap_or(0);
+        let w: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(1280);
+        let h: usize = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(720);
+        let t: f32 = args.get(6).and_then(|s| s.parse().ok()).unwrap_or(6.0);
+        let pal = args.get(7).map(|s| palette_arg(s)).unwrap_or(0);
+        let size = args.get(8).map(|s| pixel_size_arg(s)).unwrap_or(1);
+        let params = canvas::RenderParams {
+            render_mode: 1,
+            pixel_palette: pal,
+            pixel_size: size,
+            ..canvas::RenderParams::default()
+        };
+        let pixels = render_scene_with(scene, &params, w, h, t);
+        if let Err(e) = save_png(&pixels, w, h, &args[3]) {
+            err_line(&format!("pixel render failed: {e}"));
+            std::process::exit(1);
+        }
+        out_line(&format!(
+            "pixel scene {scene} ({}) [{} / {}] at {w}x{h} -> {}",
+            scenes::SCENES[scene.min(scenes::SCENES.len() - 1)].name,
+            canvas::PIXEL_PALETTES[pal].0,
+            canvas::PIXEL_SIZES[size],
+            args[3]
+        ));
+        return;
+    }
     if args.len() >= 4 && args[1] == "--ui" {
         let tab: u8 = args[2].parse().unwrap_or(0);
-        let (fb, w, h) = app::render_still(tab);
+        let pixel_mode = args.get(4).map(|s| s == "pixel").unwrap_or(false);
+        let palette = args.get(5).map(|s| palette_arg(s)).unwrap_or(0);
+        let scene = args.get(6).and_then(|s| s.parse::<usize>().ok());
+        let (fb, w, h) = app::render_still(tab, pixel_mode, palette, scene);
         if let Err(e) = save_png(&fb, w, h, &args[3]) {
             err_line(&format!("ui render failed: {e}"));
             std::process::exit(1);

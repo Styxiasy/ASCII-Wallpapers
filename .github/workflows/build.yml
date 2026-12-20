@@ -70,3 +70,4 @@ jobs:
           bin="./target/${{ matrix.target }}/release/ascii-wallpapers"
           if [ "${{ runner.os }}" = "Windows" ]; then bin="${bin}.exe"; fi
           "$bin" --contact-sheet smoke.png
+          "$bin" --pixel 36 smoke-pixel.png 320 180 6.0 pico classic

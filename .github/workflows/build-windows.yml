@@ -63,9 +63,21 @@ jobs:
           foreach ($s in 0,4,7,10,19,25,26,29,30,32,33,34,35,36,42,46,48,58) {
             $jobs += ,@('--render', "$s", "docs\scene-$s.png", '960', '540', '6.0')
           }
+          foreach ($p in @(
+            '0 scene125 docs\pixel-0.png',
+            '25 vapor docs\pixel-25.png',
+            '29 vapor docs\pixel-29.png',
+            '30 gameboy docs\pixel-30.png',
+            '34 sweetie docs\pixel-34.png',
+            '36 pico docs\pixel-36.png'
+          )) {
+            $parts = $p -split ' '
+            $jobs += ,@('--pixel', $parts[0], $parts[2], '960', '540', '6.0', $parts[1], 'classic')
+          }
           foreach ($t in 0,1,2,3,4) {
             $jobs += ,@('--ui', "$t", "docs\ui-$t.png")
           }
+          $jobs += ,@('--ui', '0', 'docs\ui-pixel.png', 'pixel', 'vapor', '36')
           foreach ($j in $jobs) {
             $line = ($j | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
             Add-Content -Path $logPath -Value "START> $line"

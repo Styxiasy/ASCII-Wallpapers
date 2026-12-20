@@ -916,12 +916,24 @@ pub fn key_char(k: Key, shift: bool) -> Option<char> {
 
 /// Render one still of the UI (used by the `--ui` CLI mode and by CI to
 /// check the layout without a display).
-pub fn render_still(tab: u8) -> (Vec<u32>, usize, usize) {
+pub fn render_still(
+    tab: u8,
+    pixel_mode: bool,
+    palette: usize,
+    scene: Option<usize>,
+) -> (Vec<u32>, usize, usize) {
     let mut app = App::init();
     app.w = INIT_W;
     app.h = INIT_H;
     app.fb = vec![0u32; INIT_W * INIT_H];
     app.set.tab = tab.min(4);
+    if pixel_mode {
+        app.set.render_mode = 1;
+        app.set.pixel_palette = palette.min(canvas::PIXEL_PALETTES.len() - 1);
+    }
+    if let Some(s) = scene {
+        app.set.scene = s.min(SCENES.len() - 1);
+    }
     app.fps = 60.0;
     app.time = 8.0;
     app.mx = -20;
