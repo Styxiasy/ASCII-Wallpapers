@@ -6,6 +6,12 @@ use crate::scenes::{motes, rain_layer, star_dust, stars, Out};
 pub fn fireworks_finale(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.04;
     let mut col = [0.02, 0.02, 0.08];
+    // moon light source
+    let md = ((x + 0.6).powi(2) + (y + 0.35).powi(2)).sqrt();
+    let moon = glow(md, 0.12) * 0.35;
+    let moon_halo = glow(md, 0.3) * 0.15;
+    v = (v + moon + moon_halo).min(1.0);
+    col = mix3(col, [0.85, 0.9, 1.0], (moon * 1.1).min(1.0));
     let st = stars(x, y, t, 18.0, 41) * 0.4 * (0.5 - y).max(0.0) * 2.0;
     v += st;
     col = mix3(col, [0.7, 0.8, 1.0], st.min(1.0));

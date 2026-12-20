@@ -18,6 +18,8 @@ mod audio;
 mod canvas;
 mod export;
 mod font;
+#[cfg(feature = "gpu")]
+mod gpu;
 mod image_ascii;
 mod mathx;
 mod panels;
@@ -313,6 +315,18 @@ fn main() {
             err_line(&format!("video-to-ascii failed: {e}"));
             std::process::exit(1);
         }
+        return;
+    }
+    #[cfg(feature = "gpu")]
+    if args.len() >= 3 && args[1] == "--gpu-render" {
+        let w: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(640);
+        let h: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(360);
+        let t: f32 = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(4.0);
+        if let Err(e) = gpu::render_png(w, h, t, &args[2]) {
+            err_line(&format!("gpu render failed: {e}"));
+            std::process::exit(1);
+        }
+        out_line(&format!("gpu rendered {w}x{h} -> {}", args[2]));
         return;
     }
     if let Err(e) = app::run() {

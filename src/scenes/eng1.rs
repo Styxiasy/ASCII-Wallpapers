@@ -69,12 +69,10 @@ pub fn synth_grid(x: f32, y: f32, t: f32) -> Out {
 }
 
 pub fn warp_drive(x: f32, y: f32, t: f32) -> Out {
-    let mut v = 0.05;
-    let mut col = [0.03, 0.04, 0.14];
     // deep space wash
     let g = clamp01(y + 0.5);
-    col = mix3([0.02, 0.02, 0.10], [0.07, 0.04, 0.19], g);
-    v = 0.05 + 0.04 * g;
+    let mut v = 0.05 + 0.04 * g;
+    let mut col = mix3([0.02, 0.02, 0.10], [0.07, 0.04, 0.19], g);
     // nebula clouds
     let nb = fbm2(x * 2.4 + t * 0.02, y * 3.0 - t * 0.015, 4) * 0.5 + 0.5;
     let neb = smoothstep(0.48, 0.82, nb) * 0.5;
@@ -258,8 +256,8 @@ pub fn neon_rain(x: f32, y: f32, t: f32) -> Out {
         (bv, bc)
     };
 
-    let mut v = 0.05f32;
-    let mut col = [0.03, 0.02, 0.10];
+    let mut v;
+    let mut col;
     if y < gy {
         // stormy night sky
         let g = clamp01((y + 0.5) / (gy + 0.5));

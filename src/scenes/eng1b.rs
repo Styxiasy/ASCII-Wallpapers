@@ -4,12 +4,10 @@ use crate::mathx::*;
 use crate::scenes::{motes, star_dust, stars, Out};
 
 pub fn cyber_circuit(x: f32, y: f32, t: f32) -> Out {
-    let mut v = 0.05f32;
-    let mut col = [0.02, 0.05, 0.12];
     // board gradient + soft glow haze
     let g = clamp01(y + 0.5);
-    col = mix3([0.015, 0.03, 0.08], [0.03, 0.07, 0.14], g);
-    v = 0.05 + 0.04 * g;
+    let mut v = 0.05 + 0.04 * g;
+    let mut col = mix3([0.015, 0.03, 0.08], [0.03, 0.07, 0.14], g);
     let haze = glow(((x * 0.55).powi(2) + y * y).sqrt(), 0.85) * 0.22;
     v = (v + haze).min(1.0);
     col = mix3(col, [0.04, 0.22, 0.30], (haze * 1.2).min(1.0));
@@ -133,7 +131,7 @@ pub fn cyber_circuit(x: f32, y: f32, t: f32) -> Out {
         let dxm = (x - mx).abs();
         let dym = (y - my).abs();
         let mbody = smoothstep(mw, mw - 0.008, dxm) * smoothstep(mh, mh - 0.008, dym);
-        let mbor = glow((dxm - mw).abs(), 0.010).max(glow((dym - mh).abs(), 0.010))
+                 let mbor = glow((dxm - mw).abs(), 0.010).max(glow((dym - mh).abs(), 0.010))
             * smoothstep(mw + 0.02, mw + 0.004, dxm) * smoothstep(mh + 0.02, mh + 0.004, dym);
         if mbody > 0.0 {
             let dot = glow(((dxm - mw * 0.45).powi(2) + (dym - mh * 0.35).powi(2)).sqrt(), 0.018)
@@ -328,12 +326,10 @@ pub fn arcade_rush(x: f32, y: f32, t: f32) -> Out {
     const P: f32 = 0.028;
     let px = (x / P).floor() as i32;
     let py = (y / P).floor() as i32;
-    let mut v = 0.05f32;
-    let mut col = [0.025, 0.025, 0.10];
     // cabinet backdrop
     let bg = clamp01(y + 0.5);
-    col = mix3([0.02, 0.02, 0.09], [0.06, 0.03, 0.16], bg);
-    v = 0.05 + 0.05 * bg;
+    let mut v = 0.05 + 0.05 * bg;
+    let mut col = mix3([0.02, 0.02, 0.09], [0.06, 0.03, 0.16], bg);
 
     // starfield pixels
     let sh = hash2i(px, py + 51);
@@ -449,7 +445,6 @@ pub fn arcade_rush(x: f32, y: f32, t: f32) -> Out {
         if pixel_mask(&SHIP_PX, px, py, sxp, syp, 8) {
             v = 0.96;
             col = [0.55, 0.95, 1.0];
-            drawn = true;
         }
     }
 
@@ -463,7 +458,6 @@ pub fn arcade_rush(x: f32, y: f32, t: f32) -> Out {
         if pixel_mask(&rows, px, py, ox, -16, 3) {
             v = 0.92;
             col = [1.0, 0.88, 0.35];
-            drawn = true;
         }
     }
     for h in 0..2 {
@@ -471,7 +465,6 @@ pub fn arcade_rush(x: f32, y: f32, t: f32) -> Out {
         if pixel_mask(&HEART_PX, px, py, ox, -16, 8) {
             v = 0.92;
             col = [1.0, 0.30, 0.42];
-            drawn = true;
         }
     }
 

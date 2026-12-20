@@ -6,6 +6,13 @@ use crate::scenes::{motes, star_dust, stars, water_glints, Out};
 pub fn aurora_veil(x: f32, y: f32, t: f32) -> Out {
     let mut v = 0.0;
     let mut col = [0.02, 0.04, 0.10];
+    // moon light source
+    let md = ((x - 0.55).powi(2) + (y + 0.32).powi(2)).sqrt();
+    let moon = glow(md, 0.09) * 0.6;
+    let moon_halo = glow(md, 0.28) * 0.25;
+    v += moon + moon_halo;
+    col = mix3(col, [0.9, 0.95, 1.0], (moon * 1.2).min(1.0));
+    col = mix3(col, [0.4, 0.5, 0.7], (moon_halo * 0.5).min(1.0));
     for i in 0..3 {
         let fi = i as f32;
         let base = -0.30 + fi * 0.09 + 0.06 * (x * 1.8 + t * 0.22 + fi * 1.9).sin();
@@ -56,8 +63,8 @@ pub fn moonlit_ocean(x: f32, y: f32, t: f32) -> Out {
     let md = ((x - mx).powi(2) + (y - my).powi(2)).sqrt();
     let moon = smoothstep(0.085, 0.072, md);
     let halo = glow(md, 0.38) * 0.35;
-    let wisp = smoothstep(0.4, 0.7, fbm2(x * 2.6 + t * 0.025, y * 4.0 + 3.0, 4) * 0.5 + 0.5)
-        * smoothstep(0.0, 0.35, -y) * 0.35;
+    let wisp =
+        smoothstep(0.4, 0.7, fbm2(x * 2.6 + t * 0.025, y * 4.0 + 3.0, 4) * 0.5 + 0.5) * smoothstep(0.0, 0.35, -y) * 0.35;
     if y < hz {
         let g = ((y + 0.5) / (hz + 0.5)).clamp(0.0, 1.0);
         let mut c = mix3([0.03, 0.06, 0.16], [0.10, 0.22, 0.36], g);
@@ -81,7 +88,11 @@ pub fn moonlit_ocean(x: f32, y: f32, t: f32) -> Out {
         let foam = (wy * 18.0 - t * 2.4).sin().max(0.0).powf(5.0) * glow(wy, 0.06) * 0.4;
         let v = (0.06 + wy * 0.10 + crest * 0.42 + refl * 0.95 + glints + foam).min(1.0);
         let c = mix3([0.03, 0.08, 0.18], [0.45, 0.65, 0.85], (crest * 0.7 + refl).min(1.0));
-        let col = mix3(mix3(c, [0.95, 0.97, 1.0], refl.min(1.0) * 0.7), [0.95, 0.98, 1.0], (glints + foam).min(1.0) * 0.7);
+        let col = mix3(
+            mix3(c, [0.95, 0.97, 1.0], refl.min(1.0) * 0.7),
+            [0.95, 0.98, 1.0],
+            (glints + foam).min(1.0) * 0.7,
+        );
         // distant clouds
         let cl = star_dust(x, y, t * 0.15, 12.0, 37) * (-y).max(0.0) * 1.4;
         let vv = (v + cl * 0.1).min(1.0);
@@ -98,6 +109,11 @@ pub fn starfall_lake(x: f32, y: f32, t: f32) -> Out {
         let st = stars(x, y, t, 16.0, 5);
         v = 0.05 + st;
         col = mix3([0.04, 0.06, 0.13], [0.85, 0.92, 1.0], st.min(1.0));
+        // moon
+        let moon = glow(((x - 0.55).powi(2) + (y + 0.30).powi(2)).sqrt(), 0.10) * 0.7;
+        let moon_halo = glow(((x - 0.55).powi(2) + (y + 0.30).powi(2)).sqrt(), 0.22) * 0.25;
+        v = (v + moon + moon_halo).min(1.0);
+        col = mix3(col, [0.95, 0.97, 1.0], (moon * 1.2).min(1.0));
         let ph = (t * 0.25 + 0.15).fract();
         let sx = -0.75 + ph * 1.9;
         let sy = -0.42 + ph * 0.75;
@@ -150,7 +166,11 @@ pub fn starfall_lake(x: f32, y: f32, t: f32) -> Out {
             0.0
         };
         v = (0.05 + st2 * 0.5 * (0.4 + 0.6 * sh) + rip + glow(wy, 0.03) * 0.25 + glints + ripple).min(1.0);
-        col = mix3([0.03, 0.07, 0.15], [0.6, 0.8, 1.0], (st2 * 0.6 + 0.12 + rip + glints * 0.6).min(1.0));
+        col = mix3(
+            [0.03, 0.07, 0.15],
+            [0.6, 0.8, 1.0],
+            (st2 * 0.6 + 0.12 + rip + glints * 0.6).min(1.0),
+        );
         // mist
         let mist = fbm2(x * 4.0 + t * 0.05, wy * 6.0, 3) * 0.5 + 0.5;
         v = (v + mist * 0.08).min(1.0);
@@ -167,6 +187,12 @@ pub fn sakura_breeze(x: f32, y: f32, t: f32) -> Out {
     let patch = smoothstep(0.1, 0.7, fbm2(x * 1.5 + t * 0.03, y * 2.0, 3) * 0.5 + 0.5) * 0.12;
     v += patch;
     col = mix3(col, [0.35, 0.18, 0.26], patch * 2.0);
+    // sun glow
+    let sun = glow(((x - 0.62).powi(2) + (y + 0.30).powi(2)).sqrt(), 0.35) * 0.25 * (0.7 + 0.3 * (t * 0.3).sin());
+    let sun_halo = glow(((x - 0.62).powi(2) + (y + 0.30).powi(2)).sqrt(), 0.6) * 0.12;
+    v += sun + sun_halo;
+    col = mix3(col, [1.0, 0.9, 0.7], (sun * 1.2).min(1.0));
+    col = mix3(col, [1.0, 0.8, 0.6], (sun_halo * 0.6).min(1.0));
     let ray = glow((x - 0.55).abs() * 0.5 + (y + 0.3).abs() * 0.8, 0.6) * 0.08 * (0.7 + 0.3 * (t * 0.4).sin());
     v += ray;
     col = mix3(col, [1.0, 0.85, 0.7], (ray * 2.0).min(1.0));
@@ -186,7 +212,7 @@ pub fn sakura_breeze(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, [1.0, 0.62, 0.78], k.min(1.0));
         }
     }
-    for layer in 0..1 {
+    for layer in 0..2 {
         let fl = layer as f32;
         let count = 10usize;
         for i in 0..count {
@@ -221,6 +247,21 @@ pub fn sakura_breeze(x: f32, y: f32, t: f32) -> Out {
     let sh = star_dust(x, y, t * 0.2, 20.0, 43) * 0.3;
     v = (v + sh * 0.1).min(1.0);
     col = mix3(col, [0.5, 0.3, 0.4], (sh * 0.2).min(1.0));
+    // far hills
+    let hill = if y > 0.25 {
+        let h = 0.28 + 0.06 * (x * 3.0).sin() + 0.03 * (x * 7.0 + 1.0).sin();
+        if y > h {
+            0.12
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    if hill > 0.0 {
+        v = v * 0.6 + hill;
+        col = mix3(col, [0.25, 0.2, 0.18], 0.7);
+    }
     // grass
     let gr = (0.5 + 0.5 * (x * 60.0 + y * 4.0).sin()) * smoothstep(0.6, 1.0, (y + 0.5) * 0.5);
     v = (v + gr * 0.05).min(1.0);
@@ -252,8 +293,7 @@ pub fn cloud_drift(x: f32, y: f32, t: f32) -> Out {
         let sd = ((x - sx).powi(2) + ((y - sy) * 1.12).powi(2)).sqrt();
         let halo = glow(sd, 0.46) * 0.55;
         let ray_ang = (y - sy).atan2(x - sx);
-        let rays = (ray_ang * 11.0 + t * 0.18).sin().abs().powf(9.0)
-            * glow(sd, 0.85) * smoothstep(0.06, 0.12, sd) * 0.5;
+        let rays = (ray_ang * 11.0 + t * 0.18).sin().abs().powf(9.0) * glow(sd, 0.85) * smoothstep(0.06, 0.12, sd) * 0.5;
 
         // high wispy cirrus
         let n3 = fbm2(x * 3.2 - t * 0.035, y * 7.0 + 2.0, 3) * 0.5 + 0.5;
@@ -268,14 +308,22 @@ pub fn cloud_drift(x: f32, y: f32, t: f32) -> Out {
         let edge = smoothstep(0.02, 0.20, dens) * smoothstep(0.60, 0.26, dens)
             + smoothstep(0.10, 0.34, dens) * (1.0 - smoothstep(0.34, 0.78, dens)) * 0.35;
         let cloud = (bank * (0.50 + 0.50 * sunside) + edge * bank * 0.28 * (0.35 + 0.65 * sunside)).min(1.0);
-        let cloud_c = mix3([0.32, 0.26, 0.50], [1.0, 0.83, 0.72], clamp01(sunside * 0.9 + edge * 0.45));
+        let cloud_c = mix3(
+            [0.32, 0.26, 0.50],
+            [1.0, 0.83, 0.72],
+            clamp01(sunside * 0.9 + edge * 0.45),
+        );
 
         v = (v + halo * 0.45 + rays * 0.30 + cirrus * 0.24 + cloud * 0.62).min(1.0);
         col = mix3(col, [1.0, 0.60, 0.46], (halo * 0.65).min(1.0));
         col = mix3(col, [1.0, 0.95, 0.72], (rays * 1.1).min(1.0));
         col = mix3(col, [0.98, 0.86, 0.86], (cirrus * 0.55).min(1.0));
         col = mix3(col, cloud_c, (cloud * 0.92).min(1.0));
-        col = mix3(col, [1.0, 0.93, 0.84], (edge * bank * 0.55 * (0.3 + 0.7 * sunside)).min(1.0));
+        col = mix3(
+            col,
+            [1.0, 0.93, 0.84],
+            (edge * bank * 0.55 * (0.3 + 0.7 * sunside)).min(1.0),
+        );
 
         // sun disc in front of the clouds
         let disc = smoothstep(0.080, 0.064, sd) * (1.0 - bank * 0.45);
@@ -329,8 +377,8 @@ pub fn cloud_drift(x: f32, y: f32, t: f32) -> Out {
         }
 
         // layered mountain ridges with sunrise rim light
-        let rf = hz - 0.045 - 0.050 * (noise2(x * 2.2 + 3.0, 0.0) * 0.5 + 0.5)
-            - 0.018 * (noise2(x * 6.5, 1.5) * 0.5 + 0.5);
+        let rf =
+            hz - 0.045 - 0.050 * (noise2(x * 2.2 + 3.0, 0.0) * 0.5 + 0.5) - 0.018 * (noise2(x * 6.5, 1.5) * 0.5 + 0.5);
         if y > rf {
             let depth = clamp01((y - rf) / 0.10);
             v = 0.14 + 0.03 * depth;
@@ -401,16 +449,41 @@ pub fn cloud_drift(x: f32, y: f32, t: f32) -> Out {
 }
 
 pub fn zen_garden(x: f32, y: f32, t: f32) -> Out {
-    let mut v = 0.10;
-    let mut col = [0.16, 0.15, 0.13];
+    // Rich zen garden: soft sky, sun, rake patterns, stones with moss,
+    // ripples, falling leaves, motes and a gentle water glint.
+    let mut v = 0.08;
+    let mut col = [0.18, 0.17, 0.14];
+
+    // sky gradient with sun
+    let sky = clamp01((y + 0.5) / 0.6);
+    let skycol = mix3([0.30, 0.38, 0.55], [0.78, 0.72, 0.60], sky);
+    if y < 0.1 {
+        v = 0.06 + 0.10 * sky;
+        col = skycol;
+    }
+    let sun = glow(((x + 0.65).powi(2) + (y + 0.32).powi(2)).sqrt(), 0.5) * 0.25 * (0.7 + 0.3 * (t * 0.3).sin());
+    v = (v + sun).min(1.0);
+    col = mix3(col, [1.0, 0.92, 0.65], (sun * 1.2).min(1.0));
+    let rays = glow(((x + 0.65).powi(2) + (y + 0.32).powi(2)).sqrt(), 0.85)
+        * 0.10
+        * ((y + 0.32).atan2(x + 0.65) * 10.0 + t * 0.4).sin().abs().powf(6.0);
+    v = (v + rays).min(1.0);
+    col = mix3(col, [1.0, 0.9, 0.7], (rays * 0.8).min(1.0));
+
+    // sand rake pattern
     let rake = ((x * 52.0 + y * 4.0 - t * 0.15).sin() * 0.5 + 0.5).powf(3.0) * 0.12;
-    v += rake;
+    v = (v + rake).min(1.0);
     col = mix3(col, [0.42, 0.40, 0.34], rake.min(1.0));
+
+    // concentric ripples from stones
     let r1 = ((x + 0.45).powi(2) + (y - 0.12).powi(2)).sqrt();
     let r2 = ((x - 0.55).powi(2) + (y + 0.18).powi(2)).sqrt();
     let rip = ((r1 * 46.0 - t * 0.7).sin() * 0.5 + 0.5) * 0.30 + ((r2 * 40.0 + t * 0.6).sin() * 0.5 + 0.5) * 0.22;
-    v += rip * (0.55 + 0.45 * noise2(x * 3.0, y * 3.0));
+    let rip = rip * (0.55 + 0.45 * noise2(x * 3.0, y * 3.0));
+    v = (v + rip * 0.5).min(1.0);
     col = mix3(col, [0.62, 0.56, 0.44], (rip * 0.8).min(1.0));
+
+    // stones
     for (rx, ry, rr, tone) in [
         (-0.45f32, 0.12f32, 0.115f32, 0.30f32),
         (0.55f32, -0.18f32, 0.15f32, 0.24f32),
@@ -421,9 +494,14 @@ pub fn zen_garden(x: f32, y: f32, t: f32) -> Out {
         let d = (((x - rx) * 1.15).powi(2) + ((y - ry) * 1.5).powi(2)).sqrt();
         if d < rr {
             let shade = 0.22 + 0.35 * smoothstep(-0.08, 0.06, -(y - ry)) + 0.10 * noise2(x * 24.0, y * 24.0);
-            v = (0.12 + shade * (1.0 - (d / rr).powf(3.0))).min(1.0);
+            let kk = (0.12 + shade * (1.0 - (d / rr).powf(3.0))).min(1.0);
+            v = (v * 0.5 + kk).min(1.0);
             col = mix3([0.10, 0.11, 0.12], [0.42, 0.44, 0.46], (tone + shade * 0.6).min(1.0));
-            let moss = if y < ry - 0.02 { 0.18 + 0.12 * noise2(x * 30.0, y * 30.0) } else { 0.0 };
+            let moss = if y < ry - 0.02 {
+                0.18 + 0.12 * noise2(x * 30.0, y * 30.0)
+            } else {
+                0.0
+            };
             col = mix3(col, [0.22, 0.36, 0.18], (moss * (1.0 - d / rr)).min(1.0));
         }
         let ring = glow((d - rr * 1.02).abs(), 0.018 + rr * 0.05);
@@ -432,7 +510,9 @@ pub fn zen_garden(x: f32, y: f32, t: f32) -> Out {
             col = mix3(col, [0.25, 0.55, 0.28], (ring * 0.8).min(1.0));
         }
     }
-    for i in 0..4 {
+
+    // falling leaves
+    for i in 0..6 {
         let fi = i as f32;
         let h = hash2i(i, 21);
         let lx = -0.9 + h * 1.8 + 0.12 * (t * 0.15 + fi * 1.7).sin();
@@ -441,23 +521,25 @@ pub fn zen_garden(x: f32, y: f32, t: f32) -> Out {
         let dy = y - ly;
         let leaf = glow((dx * dx * 1.4 + dy * dy * 0.6).sqrt(), 0.025) * 0.5;
         if leaf > 0.0 {
-            v += leaf;
+            v = (v + leaf).min(1.0);
             col = mix3(col, [0.7, 0.75, 0.35], leaf.min(1.0));
         }
     }
-    let mote = stars(x, y, t * 0.4, 8.0, 21) * 0.35;
-    v = (v + mote).min(1.0);
-    col = mix3(col, [1.0, 0.93, 0.72], mote.min(1.0));
-    let sun = glow(((x + 0.7).powi(2) + (y + 0.35).powi(2)).sqrt(), 0.55) * 0.18;
-    v = (v + sun).min(1.0);
-    col = mix3(col, [1.0, 0.92, 0.65], (sun * 1.2).min(1.0));
+
+    // motes / dust
+    let mot = motes(x, y, t * 0.5, 12.0, 7) * 0.4;
+    v = (v + mot * 0.25).min(1.0);
+    col = mix3(col, [0.9, 0.9, 0.6], (mot * 0.3).min(1.0));
+
     // koi ripples
     let kr = water_glints(x, y, t * 0.8, 0.0, 0.3, 61) * 0.3;
     v = (v + kr * 0.15).min(1.0);
     col = mix3(col, [1.0, 0.6, 0.3], (kr * 0.3).min(1.0));
-    // moss
+
+    // moss sparkle
     let ms = star_dust(x, y, t * 0.3, 28.0, 67) * 0.2;
     v = (v + ms * 0.1).min(1.0);
     col = mix3(col, [0.2, 0.4, 0.15], (ms * 0.25).min(1.0));
-    (v, col)
+
+    (v.min(1.0), col)
 }

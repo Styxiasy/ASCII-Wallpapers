@@ -5,8 +5,8 @@ use crate::scenes::{motes, star_dust, stars, water_glints, Out};
 
 pub fn hyper_chessboard(x: f32, y: f32, t: f32) -> Out {
     let horizon = -0.10f32;
-    let mut v = 0.06;
-    let mut col = [0.03, 0.03, 0.10];
+    let mut v;
+    let mut col;
     if y < horizon + 0.015 {
         let sky = clamp01((y + 0.5) / (horizon + 0.5));
         col = mix3([0.03, 0.02, 0.10], [0.18, 0.05, 0.28], sky);
@@ -246,8 +246,8 @@ pub fn black_hole(x: f32, y: f32, t: f32) -> Out {
 
 pub fn digital_tide(x: f32, y: f32, t: f32) -> Out {
     let horizon = -0.04f32;
-    let mut v = 0.06;
-    let mut col = [0.03, 0.05, 0.14];
+    let mut v;
+    let mut col;
     if y < horizon + 0.01 {
         let sky = clamp01((y + 0.5) / (horizon + 0.5));
         col = mix3([0.02, 0.03, 0.10], [0.08, 0.20, 0.36], sky);

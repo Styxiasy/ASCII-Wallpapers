@@ -385,6 +385,5 @@ pub fn winter_spring_falls(x: f32, y: f32, t: f32) -> Out {
         v = (v + k).min(1.0);
         col = mix3(col, [0.85, 1.0, 0.55], (k * 0.8).min(1.0));
     }
-
     (v.min(1.0), col)
 }

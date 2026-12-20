@@ -40,12 +40,10 @@ pub fn plasma_storm(x: f32, y: f32, t: f32) -> Out {
 }
 
 pub fn starlane_runner(x: f32, y: f32, t: f32) -> Out {
-    let mut v = 0.05;
-    let mut col = [0.04, 0.06, 0.16];
     // deep-space colour wash
     let sky = clamp01((y + 0.5) / 1.0);
-    col = mix3([0.03, 0.04, 0.14], [0.07, 0.05, 0.20], sky);
-    v = 0.05 + 0.06 * sky;
+    let mut v = 0.05 + 0.06 * sky;
+    let mut col = mix3([0.03, 0.04, 0.14], [0.07, 0.05, 0.20], sky);
     // nebula clouds
     let nb = fbm2(x * 2.8 + t * 0.03, y * 3.4 - t * 0.02, 4) * 0.5 + 0.5;
     let neb = smoothstep(0.45, 0.80, nb) * 0.45;
@@ -133,12 +131,10 @@ pub fn starlane_runner(x: f32, y: f32, t: f32) -> Out {
 }
 
 pub fn matrix_rain(x: f32, y: f32, t: f32) -> Out {
-    let mut v = 0.06;
-    let mut col = [0.02, 0.10, 0.04];
     // rainy night sky gradient
     let sky = clamp01((y + 0.5) / 1.0);
-    v = 0.05 + 0.07 * (1.0 - sky);
-    col = mix3([0.01, 0.06, 0.04], [0.02, 0.10, 0.09], sky);
+    let mut v = 0.05 + 0.07 * (1.0 - sky);
+    let mut col = mix3([0.01, 0.06, 0.04], [0.02, 0.10, 0.09], sky);
     // faint stars above the city
     let st = stars(x, y, t, 24.0, 61) * (0.05 - y).max(0.0) * 2.0;
     v = (v + st * 0.5).min(1.0);
@@ -257,12 +253,10 @@ pub fn matrix_rain(x: f32, y: f32, t: f32) -> Out {
 }
 
 pub fn pulse_rings(x: f32, y: f32, t: f32) -> Out {
-    let mut v = 0.04f32;
-    let mut col = [0.03, 0.04, 0.12];
     // deep-space colour wash
     let g = clamp01(y + 0.5);
-    col = mix3([0.02, 0.02, 0.10], [0.07, 0.04, 0.18], g);
-    v = 0.05 + 0.04 * g;
+    let mut v = 0.05 + 0.04 * g;
+    let mut col = mix3([0.02, 0.02, 0.10], [0.07, 0.04, 0.18], g);
     // nebula veils
     let nb = fbm2(x * 2.6 + t * 0.025, y * 3.2 - t * 0.02, 4) * 0.5 + 0.5;
     let neb = smoothstep(0.48, 0.82, nb) * 0.5;
@@ -382,8 +376,6 @@ pub fn pulse_rings(x: f32, y: f32, t: f32) -> Out {
     let m = motes(x, y, t * 1.1, 16.0, 51) * 0.4;
     v = (v + m * 0.3).min(1.0);
     col = mix3(col, [0.9, 0.85, 1.0], (m * 0.4).min(1.0));
-    let vig = smoothstep(0.62, 1.05, r) * 0.38;
-    v = (v * (1.0 - vig) + 0.03 * vig).min(1.0);
     (v, col)
 }
 

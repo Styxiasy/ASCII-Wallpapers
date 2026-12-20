@@ -4,17 +4,23 @@ use crate::mathx::*;
 use crate::scenes::{motes, star_dust, stars, water_glints};
 
 pub fn misty_mountains(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
+    // Rich misty mountains: sunrise, layered ridges, mist, birds, pines, lake.
     let g = (y + 0.5).clamp(0.0, 1.0);
     let mut v = 0.10 + 0.22 * (1.0 - g);
     let mut col = mix3([0.55, 0.62, 0.74], [0.98, 0.72, 0.55], g * 0.85);
+
+    // sun with rays
     let sun = glow(((x - 0.3).powi(2) + (y + 0.25).powi(2)).sqrt(), 0.5) * 0.4;
-    v += sun;
-    col = mix3(col, [1.0, 0.86, 0.66], (sun * 0.6).min(1.0));
-    // sun rays
-    let ray = glow(((x - 0.3).powi(2) + (y + 0.25).powi(2)).sqrt(), 0.85) * 0.12
+    let sun_halo = glow(((x - 0.3).powi(2) + (y + 0.25).powi(2)).sqrt(), 0.85) * 0.18;
+    let rays = glow(((x - 0.3).powi(2) + (y + 0.25).powi(2)).sqrt(), 1.0)
+        * 0.12
         * ((y + 0.25).atan2(x - 0.3) * 12.0 + t * 0.4).sin().abs().powf(6.0);
-    v += ray;
-    col = mix3(col, [1.0, 0.88, 0.7], (ray * 1.5).min(1.0));
+    v = (v + sun + sun_halo * 0.6 + rays).min(1.0);
+    col = mix3(col, [1.0, 0.86, 0.66], (sun * 0.6).min(1.0));
+    col = mix3(col, [1.0, 0.9, 0.75], (sun_halo * 0.5).min(1.0));
+    col = mix3(col, [1.0, 0.88, 0.7], (rays * 1.5).min(1.0));
+
+    // layered ridges
     for i in 0..4 {
         let fi = i as f32;
         let ridge = -0.20
@@ -25,28 +31,31 @@ pub fn misty_mountains(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
             let depth = clamp01((y - ridge) / 0.4);
             let tone = 0.38 - fi * 0.06;
             let tex = (0.10 * fbm2(x * 14.0 + fi * 5.0, y * 14.0, 3)).max(0.0);
-            v = tone * (0.55 - 0.3 * depth) + tex * 0.35 + 0.10 * (1.0 - depth);
+            let rv = tone * (0.55 - 0.3 * depth) + tex * 0.35 + 0.10 * (1.0 - depth);
+            v = rv;
             col = mix3([0.26, 0.32, 0.42], [0.60, 0.62, 0.68], ((1.0 - depth) * (0.9 - fi * 0.15)).max(0.0));
             col = mix3(col, [0.98, 0.78, 0.62], sun * 0.5 * (1.0 - depth));
             let mist = glow(y - ridge - 0.12, 0.07) * 0.22;
-            v += mist * 0.5;
+            v = (v + mist * 0.5).min(1.0);
             col = mix3(col, [0.85, 0.88, 0.92], mist.min(1.0));
-            // snow caps on the nearest ridge
-            if fi >= 4.0 && y < ridge + 0.03 && y > ridge - 0.01 {
-                v += 0.15;
+            if fi >= 3.0 && y < ridge + 0.03 && y > ridge - 0.01 {
+                v = (v + 0.15).min(1.0);
                 col = mix3(col, [0.95, 0.97, 1.0], 0.6);
             }
         }
     }
+
+    // mist layer
     let mist = smoothstep(0.05, 0.6, fbm2(x * 2.2 + t * 0.06, y * 5.0 + 9.0, 3) + 0.25)
         * smoothstep(-0.15, 0.2, y)
         * 0.28;
     v = v * (1.0 - mist) + mist * 0.75;
     col = mix3(col, [0.86, 0.88, 0.92], mist);
+
     // birds
-    for i in 0..4 {
+    for i in 0..5 {
         let fi = i as f32;
-        let bx = -0.8 + fi * 0.5 + 0.12 * (t * 0.08 + fi).sin();
+        let bx = -0.8 + fi * 0.4 + 0.12 * (t * 0.08 + fi).sin();
         let by = -0.38 + 0.04 * fi + 0.02 * (t * 0.12 + fi * 2.0).sin();
         let dx = x - bx;
         let dy = y - by;
@@ -56,16 +65,19 @@ pub fn misty_mountains(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
             col = mix3(col, [0.18, 0.20, 0.28], bird.min(1.0));
         }
     }
-    // pine tree silhouette on the nearest ridge
+
+    // pine tree silhouette
     let pine_base = -0.05 + 0.15 * (x * 2.0).sin();
     if y > pine_base && y < pine_base + 0.12 && (x * 6.0).sin().abs() > 0.5 {
         v = v * 0.4 + 0.05;
         col = mix3(col, [0.08, 0.12, 0.10], 0.7);
     }
+
     // lake reflection
     let lr = water_glints(x, y, t, 0.0, 0.6, 71) * smoothstep(0.1, 0.5, y) * 0.15;
     v = (v + lr).min(1.0);
     col = mix3(col, [0.7, 0.8, 0.95], (lr * 0.5).min(1.0));
+
     (v.min(1.0), col)
 }
 
@@ -133,7 +145,15 @@ pub fn willow_lake(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         let wl = star_dust(x, wy, t * 0.2, 8.0, 73) * 0.15 * (1.0 - wy * 1.2).max(0.0);
         v = (v + wl).min(1.0);
         col = mix3(col, [0.9, 0.7, 0.9], (wl * 0.4).min(1.0));
+        // foreground mist
+        let mist = smoothstep(0.15, 0.0, wy) * (fbm2(x * 5.0 + t * 0.05, wy * 10.0, 3) * 0.5 + 0.5) * 0.12;
+        v = (v + mist * 0.4).min(1.0);
+        col = mix3(col, [0.7, 0.85, 0.75], (mist * 0.5).min(1.0));
     }
+    // moon halo reinforcement
+    let mh = glow(md, 0.45) * 0.18;
+    v = (v + mh).min(1.0);
+    col = mix3(col, [0.7, 0.8, 0.95], (mh * 0.4).min(1.0));
     (v.min(1.0), col)
 }
 
@@ -230,22 +250,53 @@ pub fn pastel_waves(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
 }
 
 pub fn lantern_sky(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
-    let st = stars(x, y, t, 18.0, 61);
-    let dust = star_dust(x, y, t, 30.0, 13) * (0.3 - y).max(0.0) * 3.0;
-    let mut v = 0.05 + st * 0.7 + dust * 0.4;
-    let mut col = mix3([0.04, 0.05, 0.12], [0.75, 0.85, 1.0], st.min(1.0));
-    col = mix3(col, [0.6, 0.7, 1.0], (dust * 0.5).min(1.0));
+    // Rich lantern festival: deep night sky, moon, mountain ridge, a lake with
+    // reflections, rising lanterns, fireflies and foreground reeds.
+    // ---- Layer 1: deep night sky with stars and milky way ----
+    let above = (1.0 - smoothstep(-0.05, 0.25, y)).clamp(0.0, 1.0);
+    let st = stars(x, y, t, 20.0, 61) * above * 0.8;
+    let dust = star_dust(x, y, t * 0.7, 34.0, 13) * above * 0.5;
+    let band = (x * 0.55 + y * 0.95 + 0.13).abs();
+    let mw = (1.0 - smoothstep(0.0, 0.24, band)).powf(1.6)
+        * (fbm2(x * 3.0 + t * 0.01, y * 3.4 + 4.0, 4) * 0.5 + 0.5).powf(2.0)
+        * above
+        * 0.25;
+    let mut v = 0.05 + st * 0.7 + dust * 0.4 + mw * 0.3;
+    let mut col = mix3([0.03, 0.04, 0.12], [0.75, 0.85, 1.0], (st * 0.85).min(1.0));
+    col = mix3(col, [0.72, 0.80, 1.0], (dust * 0.55).min(1.0));
+    col = mix3(col, [0.48, 0.40, 0.78], (mw * 0.55).min(1.0));
+
+    // moon and halo
+    let mx = 0.0f32;
+    let my = -0.30f32;
+    let md = ((x - mx).powi(2) + (y - my).powi(2)).sqrt();
+    let moon = smoothstep(0.075, 0.058, md);
+    let halo = glow(md, 0.42) * 0.35 * (0.7 + 0.3 * (t * 0.3).sin());
+    let rays = glow(md, 0.6) * 0.12 * ((y - my).atan2(x - mx) * 9.0 + t * 0.4).sin().abs().powf(8.0);
+    v = (v + moon * 0.9 + halo + rays).min(1.0);
+    col = mix3(col, [1.0, 0.97, 0.86], (moon * 0.95 + halo * 0.5).min(1.0));
+    col = mix3(col, [1.0, 0.95, 0.8], (rays * 0.8).min(1.0));
+
+    // ---- Layer 2: mountain ridge + trees + rising lanterns ----
     let hill = 0.26 + 0.06 * (x * 2.3 + t * 0.05).sin() + 0.03 * (x * 5.0 - t * 0.08).sin();
     if y > hill {
         v = 0.06;
         col = [0.03, 0.05, 0.08];
+        // distant tree silhouette on ridge
+        if (x * 14.0).sin().abs() > 0.55 {
+            v = 0.08;
+            col = [0.02, 0.03, 0.06];
+        }
     }
-    // distant hill trees silhouette
-    if y > hill - 0.02 && y < hill + 0.06 && (x * 14.0).sin().abs() > 0.6 {
-        v = 0.08;
-        col = [0.02, 0.03, 0.06];
+    // ridge rim light from moon
+    let rim = glow(y - hill, 0.025) * smoothstep(-0.4, 0.4, -x) * 0.3;
+    if y > hill - 0.02 && y < hill + 0.04 {
+        v = (v + rim).min(1.0);
+        col = mix3(col, [0.6, 0.7, 0.95], (rim * 0.7).min(1.0));
     }
-    for i in 0..10 {
+
+    // rising lanterns
+    for i in 0..12 {
         let fi = i as f32;
         let h = hash2i(i, 71);
         let h2 = hash2i(i, 97);
@@ -255,53 +306,120 @@ pub fn lantern_sky(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         let flick = 0.75 + 0.25 * (t * (2.0 + h * 3.0) + fi).sin();
         let k = (glow(d, 0.10) * 0.95 + glow(d, 0.30) * 0.25) * flick * (0.45 + 0.55 * h2.min(1.0));
         if k > 0.0 {
-            v += k;
+            v = (v + k).min(1.0);
             col = mix3(col, [1.0, 0.62, 0.22], (k * 1.3).min(1.0));
         }
+        // lantern trail
+        if rise > 0.0 && rise < 0.6 {
+            let trail = glow((x - lx).abs(), 0.012) * (0.3 + 0.3 * rise) * flick * 0.4;
+            if trail > 0.0 {
+                v = (v + trail).min(1.0);
+                col = mix3(col, [1.0, 0.7, 0.35], (trail * 0.6).min(1.0));
+            }
+        }
     }
-    // lake below hill reflecting lanterns
-    if y > 0.34 {
-        let wy = y - 0.34;
-        let refl = glow(x.abs(), 0.6) * 0.18 * (0.5 + 0.5 * (x * 18.0 + t * 1.5).sin().abs());
-        let ripples = ((wy * 40.0 - t * 1.2).sin() * 0.5 + 0.5).powf(3.0) * 0.15 * (1.0 - wy * 1.6).max(0.0);
-        v = (0.05 + refl + ripples).min(1.0);
-        col = mix3([0.05, 0.06, 0.10], [0.9, 0.6, 0.25], (refl + ripples).min(1.0));
+
+    // ---- Layer 3: lake with reflections + fireflies + foreground reeds ----
+    if y > 0.30 {
+        let wy = y - 0.30;
+        let wob = (wy * 38.0 - t * 1.6 + (x * 7.0 + t * 0.4).sin() * 0.8).sin();
+        let crest = wob.max(0.0).powf(3.0);
+        let column = glow(x.abs() * (1.0 + wy * 2.4), 0.12 + wy * 0.28);
+        let refl = column * (0.5 + 0.5 * (wob * 3.0 + t * 2.0).sin());
+        let glints = water_glints(x, wy, t, 0.0, 0.45, 11) * (1.0 - wy * 1.4).max(0.0) * 0.6;
+        let foam = (wy * 14.0 - t * 1.0).sin().max(0.0).powf(6.0) * glow(wy, 0.05) * 0.3;
+        let lv = (0.05 + wy * 0.08 + crest * 0.25 + refl * 0.8 + glints + foam).min(1.0);
+        let lc = mix3([0.04, 0.06, 0.12], [0.55, 0.62, 0.85], (crest * 0.5 + refl).min(1.0));
+        let lc = mix3(lc, [1.0, 0.75, 0.4], (refl * 0.7 + glints * 0.5).min(1.0));
+        let lc = mix3(lc, [0.95, 0.9, 0.85], (glints + foam).min(1.0) * 0.6);
+        v = lv;
+        col = lc;
+        // mist over water
+        let mist = smoothstep(0.0, 0.12, wy) * (fbm2(x * 4.0 + t * 0.06, wy * 8.0, 3) * 0.5 + 0.5) * 0.12;
+        v = (v + mist).min(1.0);
+        col = mix3(col, [0.8, 0.75, 0.85], (mist * 0.6).min(1.0));
     }
-    // moon halo
-    let mh = glow(((x - 0.0).powi(2) + (y + 0.3).powi(2)).sqrt(), 0.4) * 0.12;
-    v = (v + mh).min(1.0);
-    col = mix3(col, [0.9, 0.95, 1.0], (mh * 0.6).min(1.0));
+
+    // fireflies over the water
+    let ff = motes(x, y, t * 0.8, 11.0, 47) * smoothstep(0.2, 0.4, y) * (1.0 - smoothstep(0.45, 0.55, y)) * 0.6;
+    if ff > 0.0 {
+        let k = ff * 0.35;
+        v = (v + k).min(1.0);
+        col = mix3(col, [0.85, 1.0, 0.55], (k * 0.8).min(1.0));
+    }
+
+    // foreground reeds
+    let reed = if y > 0.42 {
+        let cols = 40.0f32;
+        let cx = (x * cols).floor() as i32;
+        let h = hash2i(cx, 11);
+        if h > 0.5 {
+            let bx = (cx as f32 + 0.5) / cols;
+            let top = 0.42 + h * 0.08 + 0.04 * (t * 0.4 + cx as f32).sin();
+            if y > top && (x - bx).abs() < 0.012 {
+                0.6 + 0.2 * (t * 1.2 + cx as f32).sin().abs()
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    if reed > 0.0 {
+        v = v * 0.4 + reed * 0.3;
+        col = mix3(col, [0.12, 0.22, 0.12], 0.7);
+    }
+
     (v.min(1.0), col)
 }
 
 pub fn firefly_meadow(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
-    let st = stars(x, y, t, 20.0, 77);
-    let dust = star_dust(x, y, t, 32.0, 9) * (0.3 - y).max(0.0) * 3.0;
+    // Rich firefly meadow: starry sky, moon, rolling hills, grass blades,
+    // fireflies (multi-scale blink), dewdrops, fog and foreground flowers.
+    let above = (1.0 - smoothstep(-0.05, 0.2, y)).clamp(0.0, 1.0);
+    let st = stars(x, y, t, 22.0, 77) * above * 0.6;
+    let dust = star_dust(x, y, t, 34.0, 9) * above * 0.4;
     let mut v = 0.05 + st * 0.55 + dust * 0.3;
     let mut col = mix3([0.03, 0.05, 0.11], [0.70, 0.80, 1.0], st.min(1.0));
     col = mix3(col, [0.6, 0.7, 1.0], (dust * 0.4).min(1.0));
+
+    // moon upper right with halo
+    let mm_r = ((x - 0.7).powi(2) + (y + 0.35).powi(2)).sqrt();
+    let moon = smoothstep(0.07, 0.055, mm_r);
+    let moon_halo = glow(mm_r, 0.32) * 0.4 * (0.7 + 0.3 * (t * 0.4).sin());
+    let moon_rays = glow(mm_r, 0.55) * 0.12 * ((y + 0.35).atan2(x - 0.7) * 8.0 + t * 0.3).sin().abs().powf(6.0);
+    v = (v + (moon + moon_halo + moon_rays) * above).min(1.0);
+    col = mix3(col, [0.9, 0.95, 1.0], ((moon + moon_halo) * 0.7).min(1.0));
+    col = mix3(col, [0.95, 0.98, 1.0], (moon_rays * 0.6).min(1.0));
+
+    // rolling hills (two layers for depth)
     let hill = 0.18 + 0.05 * (x * 1.9 + t * 0.06).sin() + 0.025 * (x * 5.2).sin();
+    let hill2 = 0.26 + 0.04 * (x * 2.3 + t * 0.04).sin() + 0.02 * (x * 7.0).sin();
     if y > hill {
         let depth = clamp01((y - hill) / 0.35);
         v = 0.05 + 0.06 * (1.0 - depth);
-        col = [0.03, 0.08, 0.04];
+        col = mix3([0.03, 0.08, 0.04], [0.08, 0.18, 0.08], depth);
+        // grass blades
         let gx = x * 55.0 + 0.9 * (t * 0.6 + y * 20.0).sin() * (y - hill);
         if (gx - gx.floor() - 0.5).abs() < 0.16 {
-            v += 0.10 * (1.0 - depth * 0.5);
-            col = [0.10, 0.24, 0.10];
+            v = (v + 0.10 * (1.0 - depth * 0.5)).min(1.0);
+            col = mix3(col, [0.12, 0.30, 0.12], 0.6);
         }
-        // dewdrop sparkles in grass
+        // dewdrop sparkles
         let dew = (x * 40.0 + y * 60.0 + t * 0.5).sin().abs().powf(12.0) * (1.0 - depth) * 0.25;
-        v += dew;
+        v = (v + dew).min(1.0);
         col = mix3(col, [0.85, 1.0, 0.6], dew.min(1.0));
     }
-    // moon glow upper right
-    let mm = glow(((x - 0.7).powi(2) + (y + 0.35).powi(2)).sqrt(), 0.28) * 0.35;
-    if y < hill {
-        v = (v + mm).min(1.0);
-        col = mix3(col, [0.9, 0.95, 1.0], (mm * 0.6).min(1.0));
+    if y > hill2 && y < 0.5 {
+        let depth = clamp01((y - hill2) / 0.2);
+        v = (v * 0.85 + 0.04 * (1.0 - depth)).min(1.0);
+        col = mix3(col, [0.05, 0.12, 0.06], 0.4);
     }
-    for i in 0..10 {
+
+    // fireflies (multi-scale blink)
+    for i in 0..14 {
         let fi = i as f32;
         let h = hash2i(i, 13);
         let h2 = hash2i(i, 29);
@@ -311,20 +429,39 @@ pub fn firefly_meadow(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
         let blink = ((t * (0.9 + h * 1.4) + fi * 1.7).sin() * 0.5 + 0.5).powf(5.0);
         let k = (glow(d, 0.035) + glow(d, 0.14) * 0.25) * blink;
         if k > 0.0 {
-            v += k;
+            v = (v + k).min(1.0);
             col = mix3(col, [0.80, 1.0, 0.35], k.min(1.0));
         }
     }
+    // tiny distant fireflies
+    let ff2 = motes(x, y, t * 1.2, 22.0, 131) * (0.4 - y).max(0.0) * 2.0 * 0.3;
+    v = (v + ff2 * 0.2).min(1.0);
+    col = mix3(col, [0.9, 1.0, 0.5], (ff2 * 0.3).min(1.0));
+
     // distant tree silhouette
-    let tree = if y > 0.30 && (x * 8.0 + 0.5).sin().abs() > 0.7 { 0.15 } else { 0.0 };
+    let tree = if y > 0.30 && (x * 8.0 + 0.5).sin().abs() > 0.7 {
+        0.15
+    } else {
+        0.0
+    };
     if tree > 0.0 {
         v = v * 0.6 + 0.04;
         col = mix3(col, [0.05, 0.10, 0.06], 0.5);
     }
+
     // distant fog
     let fog = smoothstep(0.2, 0.6, fbm2(x * 2.0, y * 3.0 + t * 0.05, 3)) * 0.15 * (0.5 - y).max(0.0);
     v = (v + fog).min(1.0);
     col = mix3(col, [0.7, 0.8, 0.9], (fog * 0.5).min(1.0));
+
+    // foreground flowers
+    let fl = motes(x, y, t * 0.5, 16.0, 149) * smoothstep(0.25, 0.45, y) * 0.4;
+    if fl > 0.0 {
+        let k = fl * 0.3;
+        v = (v + k).min(1.0);
+        col = mix3(col, [1.0, 0.7, 0.85], (k * 0.7).min(1.0));
+    }
+
     (v.min(1.0), col)
 }
 
@@ -332,6 +469,12 @@ pub fn glacier_light(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let sky = clamp01((y + 0.5) / 0.78);
     let mut v = 0.07 + 0.10 * sky;
     let mut col = mix3([0.02, 0.05, 0.14], [0.10, 0.20, 0.34], sky);
+    // moon light source
+    let md = ((x - 0.5).powi(2) + (y + 0.30).powi(2)).sqrt();
+    let moon = glow(md, 0.09) * 0.55;
+    let moon_halo = glow(md, 0.28) * 0.2;
+    v = (v + moon + moon_halo).min(1.0);
+    col = mix3(col, [0.9, 0.95, 1.0], (moon * 1.1).min(1.0));
     // stars above the glacier
     let st = stars(x, y, t, 20.0, 33) * (0.34 - y).max(0.0) * 2.2;
     v = (v + st * 0.55).min(1.0);
@@ -404,5 +547,9 @@ pub fn glacier_light(x: f32, y: f32, t: f32) -> (f32, [f32; 3]) {
     let snow = motes(x, y, t * 0.35, 22.0, 331) * 0.5 + star_dust(x, y, t * 0.5, 46.0, 337) * 0.3;
     v = (v + snow * 0.35).min(1.0);
     col = mix3(col, [0.95, 0.98, 1.0], (snow * 0.6).min(1.0));
+    // foreground ice sparkle
+    let isp = motes(x, y, t * 0.6, 30.0, 419) * (0.4 - y).max(0.0) * 0.3;
+    v = (v + isp * 0.2).min(1.0);
+    col = mix3(col, [0.85, 0.95, 1.0], (isp * 0.3).min(1.0));
     (v.min(1.0), col)
 }
