@@ -428,6 +428,28 @@ mod tests {
     }
 
     #[test]
+    fn pixel_mode_renders_clean_palette_art() {
+        let f = scenes::SCENES[0].f;
+        let mut p = canvas::RenderParams::default();
+        p.render_mode = 1;
+        let (w, h) = (160usize, 120usize);
+        let mut a = vec![0u32; w * h];
+        let mut b = vec![0u32; w * h];
+        canvas::render_field(f, &p, &mut a, w, h, 4.0);
+        canvas::render_field(f, &p, &mut b, w, h, 4.0);
+        assert_eq!(a, b, "pixel render must be deterministic");
+        let colours: std::collections::HashSet<u32> = a.iter().copied().collect();
+        assert!(colours.len() > 2, "pixel render is flat ({} colours)", colours.len());
+        // A curated palette must only emit its own colours.
+        p.pixel_palette = 1;
+        let mut c = vec![0u32; w * h];
+        canvas::render_field(f, &p, &mut c, w, h, 4.0);
+        let pal = canvas::PIXEL_PALETTES[1].1;
+        let leaked = c.iter().filter(|px| !pal.contains(px)).count();
+        assert_eq!(leaked, 0, "pixel palette leaked {leaked} foreign colours");
+    }
+
+    #[test]
     fn image_to_ascii_produces_valid_png() {
         let dir = temp_dir("img");
         let input = dir.join("input.png");

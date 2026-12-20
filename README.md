@@ -34,13 +34,22 @@ image-to-ASCII studio and a video exporter.
 - **60 animated wallpapers** (31 calm, 29 energetic). Every scene is a pure
   function of position and time, so motion is smooth at any resolution and any
   frame rate.
+- **Two render styles**: **ASCII Art** (coloured glyph cells) and **Pixel Art**
+  (crisp low-resolution blocks). Pixel Art mode samples every scene as chunky
+  art pixels, snaps colours to a palette (Scene 125, PICO-8, Sweetie 16, Game
+  Boy or Vapor Dream) with optional ordered dithering, and comes in three
+  block sizes (Fine, Classic, Chunky). Press `P` to switch at any time; the
+  choice saves automatically and applies to the preview, exports and
+  wallpapers.
 - **Six character sets** (Detail, Classic, Minimal, Binary, Bubbles, Shade),
   **six colour modes** (Scene colour, Mono, Phosphor, Amber, Ice, Vapor) and
   live brightness, contrast and speed controls.
-- **Generated soundtrack**: six procedural music tracks. Calm scenes get
+- **Generated soundtrack**: seven procedural music tracks. Calm scenes get
   dreamy pads, bells and slow arpeggios; energetic scenes get synth bass,
-  arps, leads and drums. Tracks are synthesised live; no audio files are
-  downloaded or bundled.
+  arps, leads and drums; Pixel Art mode switches automatically to
+  **Pixel Quest**, a chiptune track with pulse-wave leads, triangle bass and
+  noise drums. Tracks are synthesised live; no audio files are downloaded or
+  bundled.
 - **Scene ambience**: nine background sound beds (wind, ocean, rain, night,
   fire, space, city, forest, none) follow the selected scene, or can be chosen
   by hand.
@@ -143,6 +152,7 @@ cargo test --release
 | `Left` / `Right` | Previous / next scene |
 | `Space` | Freeze or resume motion |
 | `M` | Mute or unmute all audio |
+| `P` | Toggle ASCII Art / Pixel Art mode |
 | `Esc` | Quit (saves settings) |
 
 Settings are stored as JSON in `%APPDATA%\ASCII-Wallpapers\settings.json` on
@@ -155,8 +165,11 @@ Windows, or `$XDG_CONFIG_HOME/ascii-wallpapers/settings.json` elsewhere.
   7x8 pixel character grid (a trimmed 8x8 glyph). The renderer maps brightness
   to a character ramp, paints a tinted cell background and blits an 8x8 bitmap
   glyph (`font8x8`). The default Detail ramp is sorted by actual glyph ink so
-  tone steps stay even. No GPU, shaders or heavy UI toolkit are involved; the
-  window and input come from `minifb`.
+  tone steps stay even. Pixel Art mode reuses the same scene fields on a
+  low-resolution art grid: one colour per art pixel, ordered-dithered to a
+  5-level auto palette or a curated retro palette, then drawn as crisp square
+  blocks. No GPU, shaders or heavy UI toolkit are involved; the window and
+  input come from `minifb`.
 - **Audio** (`src/audio/synth.rs`): a deterministic stereo synthesiser with
   polyBLEP oscillators, ADSR envelopes, one-pole filters, a 16th-note
   sequencer, scheduled drums, and procedural ambience generators. The UI

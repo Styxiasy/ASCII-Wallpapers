@@ -19,7 +19,7 @@ mod ambience;
 mod arrange;
 mod dsp;
 
-use dsp::{midi_hz, polyblep_saw};
+use dsp::{midi_hz, polyblep_pulse, polyblep_saw};
 
 mod consts {
     pub const TAU: f32 = std::f32::consts::TAU;
@@ -161,7 +161,22 @@ pub static TRACKS: &[TrackDef] = &[
         ],
         style: 2,
     },
+    TrackDef {
+        name: "Pixel Quest",
+        bpm: 132.0,
+        energetic: true,
+        chords: [
+            [48, 52, 55, 60],
+            [45, 48, 52, 57],
+            [41, 45, 48, 53],
+            [43, 47, 50, 55],
+        ],
+        style: 3,
+    },
 ];
+
+/// Index of the chiptune track used automatically in Pixel Art mode.
+pub const CHIPTUNE_TRACK: usize = TRACKS.len() - 1;
 
 // ---------------------------------------------------------------------------
 // Voices
@@ -177,6 +192,7 @@ const W_CLAP: u8 = 6; // filtered noise clap + body
 const W_HAT: u8 = 7; // closed hat
 const W_OPENHAT: u8 = 8; // open hat
 const W_SHAKER: u8 = 9; // airy shaker
+const W_SQ: u8 = 10; // band-limited pulse wave (chiptune lead / arp)
 
 #[derive(Clone, Copy)]
 struct Voice {
@@ -197,6 +213,7 @@ struct Voice {
     d: f32,
     s: f32,
     r: f32,
+    duty: f32,
     lp: f32,
     bp: f32,
     cutoff: f32,
@@ -232,6 +249,7 @@ impl Voice {
             d: 0.1,
             s: 0.7,
             r: 0.2,
+            duty: 0.5,
             lp: 0.0,
             bp: 0.0,
             cutoff: 6000.0,
@@ -272,6 +290,7 @@ struct Cfg {
     rev: f32,
     dly: f32,
     duck: f32,
+    duty: f32,
 }
 
 impl Cfg {
@@ -298,6 +317,7 @@ impl Cfg {
             rev: 0.0,
             dly: 0.0,
             duck: 0.0,
+            duty: 0.5,
         }
     }
     fn env(mut self, a: f32, d: f32, s: f32, r: f32, dur: f32) -> Self {
@@ -625,6 +645,7 @@ impl Engine {
             d: c.d.max(0.001),
             s: c.s,
             r: c.r.max(0.015),
+            duty: c.duty.clamp(0.05, 0.95),
             lp: 0.0,
             bp: 0.0,
             cutoff: c.cutoff.clamp(80.0, 14000.0),
@@ -819,6 +840,10 @@ impl Engine {
                     v.hp += 0.30 * (noise - v.hp);
                     let bp = v.hp;
                     (noise - bp) * 0.35
+                }
+                W_SQ => {
+                    v.phase[0] = (v.phase[0] + fdt).fract();
+                    polyblep_pulse(v.phase[0], fdt, v.duty) * 1.1
                 }
                 _ => 0.0,
             };

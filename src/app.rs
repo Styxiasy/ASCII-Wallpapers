@@ -8,7 +8,7 @@ use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Window};
 use serde::{Deserialize, Serialize};
 
 use crate::audio::{self, Control, TRACKS};
-use crate::canvas::{self, RenderParams, COLOR_MODES, RAMPS};
+use crate::canvas::{self, RenderParams, COLOR_MODES, RAMPS, RENDER_MODES};
 use crate::export::{ExportFormat, ExportProgress};
 use crate::image_ascii::{self, CustomArt};
 use crate::scenes::{Sound, SCENES};
@@ -61,6 +61,10 @@ pub struct Settings {
     pub wallpaper_auto: bool,
     pub parallax: bool,
     pub reduced_motion: bool,
+    pub render_mode: usize,
+    pub pixel_palette: usize,
+    pub pixel_size: usize,
+    pub pixel_dither: bool,
     pub live_wallpaper: bool,
     pub auto_export: bool,
     // ui
@@ -114,6 +118,10 @@ impl Default for Settings {
             wallpaper_auto: false,
             parallax: true,
             reduced_motion: false,
+            render_mode: 0,
+            pixel_palette: 0,
+            pixel_size: 1,
+            pixel_dither: true,
             live_wallpaper: false,
             auto_export: false,
             tab: 0,
@@ -135,6 +143,9 @@ impl Settings {
         self.scene = self.scene.min(SCENES.len().saturating_sub(1));
         self.ramp = self.ramp.min(RAMPS.len() - 1);
         self.color_mode = self.color_mode.min(COLOR_MODES.len() - 1);
+        self.render_mode = self.render_mode.min(RENDER_MODES.len() - 1);
+        self.pixel_palette = self.pixel_palette.min(canvas::PIXEL_PALETTES.len() - 1);
+        self.pixel_size = self.pixel_size.min(canvas::PIXEL_SIZES.len() - 1);
         self.brightness = clamp_finite(self.brightness, 0.4, 1.8, 1.0);
         self.contrast = clamp_finite(self.contrast, 0.4, 2.0, 1.0);
         self.speed = clamp_finite(self.speed, 0.1, 3.0, 1.0);
@@ -180,6 +191,10 @@ impl Settings {
             custom_anim: self.custom_anim,
             parallax: self.parallax,
             reduced_motion: self.reduced_motion,
+            render_mode: self.render_mode,
+            pixel_palette: self.pixel_palette,
+            pixel_size: self.pixel_size,
+            pixel_dither: self.pixel_dither,
         }
     }
 }
@@ -365,8 +380,12 @@ impl App {
 
     pub fn current_track(&self) -> usize {
         if self.set.auto_track {
-            let sc = &SCENES[self.set.scene];
-            audio::track_for_mood(sc.mood == crate::scenes::Mood::Calm, self.set.scene)
+            if self.set.render_mode == 1 {
+                audio::CHIPTUNE_TRACK
+            } else {
+                let sc = &SCENES[self.set.scene];
+                audio::track_for_mood(sc.mood == crate::scenes::Mood::Calm, self.set.scene)
+            }
         } else {
             self.set.track_manual.min(TRACKS.len() - 1)
         }
@@ -487,6 +506,10 @@ impl App {
                     }
                     Key::M => {
                         self.set.muted = !self.set.muted;
+                        self.dirty();
+                    }
+                    Key::P => {
+                        self.set.render_mode = (self.set.render_mode + 1) % RENDER_MODES.len();
                         self.dirty();
                     }
                     _ => {}
@@ -613,7 +636,15 @@ impl App {
         }
         // Preview internal resolution: Full or Half (Half is faster and lets
         // the app stay light while a game runs in the foreground).
-        let (rw, rh) = if self.set.preview_scale == 1 {
+        // ASCII snaps the internal size to whole character cells; pixel art
+        // uses the exact preview size so every block stays a crisp square.
+        let (rw, rh) = if self.set.render_mode == 1 {
+            if self.set.preview_scale == 1 {
+                ((pw / 2).max(64), (ph / 2).max(48))
+            } else {
+                (pw.max(64), ph.max(48))
+            }
+        } else if self.set.preview_scale == 1 {
             ((pw / 2 / 8 * 8).max(64), (ph / 2 / 12 * 12).max(48))
         } else {
             ((pw / 8 * 8).max(64), (ph / 12 * 12).max(48))

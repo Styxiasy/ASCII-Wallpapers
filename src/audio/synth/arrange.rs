@@ -98,6 +98,25 @@ impl Engine {
         self.spawn(c);
     }
 
+    /// Chiptune lead/arp voice: a band-limited pulse wave.
+    pub(super) fn pulse_note(&mut self, midi: f32, amp: f32, pan: f32, dur: f32, duty: f32) {
+        let mut c = Cfg::new(W_SQ, midi, amp, pan)
+            .env(0.002, 0.09, 0.48, 0.09, dur)
+            .sends(0.26, 0.24);
+        c.duty = duty;
+        self.spawn(c);
+    }
+
+    /// Chiptune bass: triangle wave plus a softly driven sub.
+    pub(super) fn chip_bass(&mut self, midi: i32, amp: f32, dur: f32) {
+        let tri = Cfg::new(W_TRI, midi as f32, amp, 0.0)
+            .env(0.004, 0.10, 0.62, 0.06, dur)
+            .tone(1400.0);
+        self.spawn(tri);
+        let sub = Cfg::new(W_BASS, midi as f32, amp * 0.55, 0.0).env(0.008, 0.12, 0.55, 0.07, dur);
+        self.spawn(sub);
+    }
+
     // -- sequencer ---------------------------------------------------------
 
     pub(super) fn schedule(&mut self) {
@@ -115,7 +134,48 @@ impl Engine {
         let varn = ((s / 32) % 2) as i32;
         let half_bar = (s / 16) % 2;
 
-        if !energetic {
+        if style == 3 {
+            // ---------------- Chiptune (Pixel Art mode) ----------------
+            // Snappy drums: kick on 1 and 3, clap on 2 and 4, crisp 16th hats.
+            let kick = matches!(st, 0 | 8) || (st == 6 && half_bar == 1);
+            if kick {
+                self.kick(varn, true);
+            }
+            if st == 4 || st == 12 {
+                self.clap(0.17);
+            }
+            if st % 2 == 1 {
+                self.hat(false, 0.022, -0.32);
+            }
+            if st % 4 == 2 {
+                self.hat(true, 0.030, 0.28);
+            }
+            // Triangle bass: driving eighths with an octave bounce.
+            if st % 2 == 0 {
+                let oct = if st % 8 == 6 { 12 } else { 0 };
+                self.chip_bass(chord[0] - 12 + oct, 0.24, step_s * 1.55);
+            }
+            // Fast pulse arpeggio in sixteenths: classic chiptune shimmer.
+            {
+                let k = st % 4;
+                let note = (chord[k] + 12) as f32;
+                let pan = if k % 2 == 0 { -0.38 } else { 0.38 };
+                self.pulse_note(note, 0.040, pan, step_s * 0.82, 0.25);
+            }
+            // Heroic lead melody on eighths in a bright major scale.
+            if st % 2 == 0 {
+                let scale = [0i32, 2, 4, 5, 7, 9, 11, 12];
+                let pat: [usize; 8] = [0, 2, 4, 7, 5, 4, 2, 3];
+                let k = ((s / 2) as usize + bar * 2) % 8;
+                let note = (chord[0] + 24 + scale[pat[k]]) as f32;
+                let dur = step_s * if matches!(st, 0 | 8) { 2.4 } else { 1.7 };
+                self.pulse_note(note, 0.062, -0.12, dur, 0.5);
+            }
+            // Glassy bell sparkle on the second bar.
+            if st == 14 && half_bar == 0 {
+                self.bell_note((chord[2] + 24) as f32, 0.020, 0.32);
+            }
+        } else if !energetic {
             // ---------------- Dreamy / chill tracks ----------------
             if st == 0 {
                 self.pad_chord(chord, bar_len, false);

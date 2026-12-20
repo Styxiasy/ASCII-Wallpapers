@@ -6,7 +6,7 @@
 
 use crate::app::{layout, App, APP_VERSION, FPS_CAPS, PREVIEW_SCALES};
 use crate::audio::TRACKS;
-use crate::canvas::{COLOR_MODES, RAMPS};
+use crate::canvas::{COLOR_MODES, PIXEL_PALETTES, PIXEL_SIZES, RAMPS};
 use crate::scenes::{Mood, Sound, SCENES};
 use crate::security;
 use crate::ui::*;
@@ -98,7 +98,7 @@ impl App {
         ui.circle_glow(w - 14 - fw + 11, 19, 3, C_GOOD, 0.6 * pulse);
         ui.circle(w - 14 - fw + 11, 19, 3, C_GOOD, 1.0);
         ui.text(w - 14 - fw + 19, 11, &fps, C_TEXT);
-        ui.text_right(w - 14 - fw - 16, 15, "ARROWS: SCENE   SPACE: FREEZE   M: MUTE", C_FAINT);
+        ui.text_right(w - 14 - fw - 16, 15, "ARROWS: SCENE   SPACE: FREEZE   M: MUTE   P: PIXEL", C_FAINT);
     }
 
     fn ui_library(&mut self, ui: &mut Ui, l: &crate::app::Layout) {
@@ -235,7 +235,10 @@ impl App {
         let tx = cx + 14;
         ui.text(tx, cap_y + 4, &title, C_TEXT);
         let mx = tx + title.chars().count() as i32 * 8 + 12;
-        ui.pill(mx, cap_y + 3, mood_label, mood_col, lerp_col(C_PANEL2, mood_col, 0.16));
+        let mw = ui.pill(mx, cap_y + 3, mood_label, mood_col, lerp_col(C_PANEL2, mood_col, 0.16));
+        if self.set.render_mode == 1 {
+            ui.pill(mx + mw + 6, cap_y + 3, "PIXEL", 0x00FF_E0A8, 0x002B_2416);
+        }
         let track = TRACKS[self.current_track().min(TRACKS.len() - 1)].name;
         let sound = Sound::all()[self.current_sound().min(Sound::all().len() - 1)].label();
         let right = format!("{track}  /  {sound}");
@@ -318,20 +321,54 @@ impl App {
         ui.text_clip(x + 32, y + 12, x + w - 10, &name.to_uppercase(), C_TEXT);
         ui.text(x + 32, y + 30, mood_label, mood_col);
         ui.text_right(x + w - 12, y + 30, &format!("AMB: {}", sound.to_uppercase()), C_FAINT);
-        y += card_h + 12;
+        y += card_h + 10;
 
-        if let Some(d) = ui.cycler(x, y, w, "CHARACTER SET", RAMPS[self.set.ramp].0, C_ACCENT) {
-            let n = RAMPS.len() as i32;
-            self.set.ramp = ((self.set.ramp as i32 + d).rem_euclid(n)) as usize;
+        // render style: two side-by-side buttons (ASCII / Pixel Art)
+        let half = (w - 8) / 2;
+        if ui.button(x, y, half, 28, "ASCII ART", self.set.render_mode == 0) {
+            self.set.render_mode = 0;
             self.dirty();
         }
-        y += 54;
+        if ui.button(x + half + 8, y, half, 28, "PIXEL ART", self.set.render_mode == 1) {
+            self.set.render_mode = 1;
+            self.dirty();
+        }
+        y += 36;
+
+        if self.set.render_mode == 0 {
+            if let Some(d) = ui.cycler(x, y, w, "CHARACTER SET", RAMPS[self.set.ramp].0, C_ACCENT) {
+                let n = RAMPS.len() as i32;
+                self.set.ramp = ((self.set.ramp as i32 + d).rem_euclid(n)) as usize;
+                self.dirty();
+            }
+            y += 54;
+        } else {
+            if let Some(d) = ui.cycler(x, y, w, "PIXEL PALETTE", PIXEL_PALETTES[self.set.pixel_palette].0, 0x00FF_E0A8) {
+                let n = PIXEL_PALETTES.len() as i32;
+                self.set.pixel_palette = ((self.set.pixel_palette as i32 + d).rem_euclid(n)) as usize;
+                self.dirty();
+            }
+            y += 54;
+        }
         if let Some(d) = ui.cycler(x, y, w, "COLOUR MODE", COLOR_MODES[self.set.color_mode].0, C_ACCENT) {
             let n = COLOR_MODES.len() as i32;
             self.set.color_mode = ((self.set.color_mode as i32 + d).rem_euclid(n)) as usize;
             self.dirty();
         }
         y += 54;
+        if self.set.render_mode == 1 {
+            if let Some(d) = ui.cycler(x, y, w, "PIXEL SIZE", PIXEL_SIZES[self.set.pixel_size], 0x00FF_E0A8) {
+                let n = PIXEL_SIZES.len() as i32;
+                self.set.pixel_size = ((self.set.pixel_size as i32 + d).rem_euclid(n)) as usize;
+                self.dirty();
+            }
+            y += 54;
+            if ui.toggle(x, y, w, "ORDERED DITHER", self.set.pixel_dither) {
+                self.set.pixel_dither = !self.set.pixel_dither;
+                self.dirty();
+            }
+            y += 28;
+        }
         ui.card(x, y, w, 128, 10);
         let sx = x + 12;
         let sw = w - 24;
@@ -347,31 +384,31 @@ impl App {
         if ui.slider(3, &mut self.drag, sx, sy, sw, "MOTION SPEED", &mut self.set.speed, 0.2, 2.5) {
             self.dirty();
         }
-        y += 140;
+        y += 138;
         if ui.toggle(x, y, w, "CRT SCANLINES", self.set.scanlines) {
             self.set.scanlines = !self.set.scanlines;
             self.dirty();
         }
-        y += 28;
+        y += 26;
         if ui.toggle(x, y, w, "FREEZE MOTION (SPACE)", self.set.paused) {
             self.set.paused = !self.set.paused;
             self.dirty();
         }
-        y += 34;
-        if ui.button(x, y, w, 32, "SURPRISE ME", false) {
+        y += 32;
+        if ui.button(x, y, w, 30, "SURPRISE ME", false) {
             let h = crate::mathx::hash2i((self.blink * 3.7) as i32, 11);
             let idx = ((h * SCENES.len() as f32) as usize + 1 + self.set.scene) % SCENES.len();
             self.select_scene(idx);
         }
-        y += 44;
+        y += 38;
         // desktop wallpaper: the app renders and applies it itself
         let label = if self.wp_busy { "APPLYING WALLPAPER..." } else { "SET AS WALLPAPER" };
-        if ui.button(x, y, w, 32, label, self.wp_busy) {
+        if ui.button(x, y, w, 30, label, self.wp_busy) {
             if !self.wp_busy {
                 self.start_wallpaper();
             }
         }
-        y += 36;
+        y += 38;
         if ui.toggle(x, y, w, "AUTO FOLLOW SCENE", self.set.wallpaper_auto) {
             self.set.wallpaper_auto = !self.set.wallpaper_auto;
             if self.set.wallpaper_auto {
@@ -381,7 +418,7 @@ impl App {
             }
             self.dirty();
         }
-        y += 28;
+        y += 26;
         if ui.toggle(x, y, w, "LIVE WALLPAPER (2S)", self.set.live_wallpaper) {
             self.set.live_wallpaper = !self.set.live_wallpaper;
             if self.set.live_wallpaper {
@@ -391,7 +428,7 @@ impl App {
             }
             self.dirty();
         }
-        y += 28;
+        y += 26;
         if ui.toggle(x, y, w, "AUTO EXPORT PNG", self.set.auto_export) {
             self.set.auto_export = !self.set.auto_export;
             if self.set.auto_export {
@@ -401,16 +438,7 @@ impl App {
             }
             self.dirty();
         }
-        y += 28;
-        if ui.toggle(x, y, w, "PARALLAX DEPTH", self.set.parallax) {
-            self.set.parallax = !self.set.parallax;
-            self.dirty();
-        }
         y += 26;
-        ui.text_clip(x, y, x + w, "Renders at the export resolution to", C_FAINT);
-        y += 16;
-        ui.text_clip(x, y, x + w, "the app config folder, then applies it.", C_FAINT);
-        y += 20;
         let calm = SCENES.iter().filter(|s| s.mood == Mood::Calm).count();
         let info = format!("{} scenes: {} calm, {} energetic", SCENES.len(), calm, SCENES.len() - calm);
         ui.text_clip(x, y, x + w, &info, C_FAINT);
@@ -441,7 +469,9 @@ impl App {
             self.dirty();
         }
         y += 28;
-        let mood_txt = if TRACKS[tr].energetic {
+        let mood_txt = if TRACKS[tr].style == 3 {
+            "Chiptune: pulse leads, triangle bass, noise drums"
+        } else if TRACKS[tr].energetic {
             "Modern synth pop: pads, bass, soft drums"
         } else {
             "Dreamy chill: pads, e-piano, bells"
@@ -519,6 +549,11 @@ impl App {
         y += 30;
         if ui.toggle(x, y, w, "REDUCED MOTION", self.set.reduced_motion) {
             self.set.reduced_motion = !self.set.reduced_motion;
+            self.dirty();
+        }
+        y += 30;
+        if ui.toggle(x, y, w, "PARALLAX DEPTH", self.set.parallax) {
+            self.set.parallax = !self.set.parallax;
             self.dirty();
         }
         y += 30;

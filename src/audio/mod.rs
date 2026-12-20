@@ -6,7 +6,7 @@ pub mod synth;
 
 use std::sync::Arc;
 
-pub use synth::{Control, TRACKS};
+pub use synth::{Control, CHIPTUNE_TRACK, TRACKS};
 
 use crate::scenes::Sound;
 
